@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   test:
+    if: github.event_name != 'pull_request' || github.head_ref != 'review/ftm-1.3.0'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,4 +26,47 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tests/*.mjs
+        working-directory: esp32-macro-tracker-ftm
+
+  expert-draft:
+    if: github.event_name == 'pull_request' && github.head_ref == 'review/ftm-1.3.0'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: esp32-macro-tracker-ftm
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /importer.mjs
+            /plugin.json
+            /tests/bounds.mjs
+            /tests/chips.mjs
+            /tests/driver.mjs
+            /tests/expert.mjs
+            /tests/import.mjs
+            /tests/module.mjs
+            /tests/tracker.mjs
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          repository: kouzerumatsukite/esp32-macro-tracker
+          # Pin the combined core draft for expert conversion review only.
+          ref: 5112c197fadc4f6a91e012de3d996ae9e8ccb7df
+          path: esp32-macro-tracker
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /dist/audio-buffer.mjs
+            /dist/cell-merges.mjs
+            /dist/engine.mjs
+            /dist/macro-budget.mjs
+            /dist/macro-columns.mjs
+            /dist/macro-components.mjs
+            /dist/mixer.mjs
+            /dist/project-file.mjs
+            /dist/song-slots.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/bounds.mjs tests/chips.mjs tests/driver.mjs tests/expert.mjs tests/import.mjs
         working-directory: esp32-macro-tracker-ftm

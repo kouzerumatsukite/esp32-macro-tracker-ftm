@@ -1,7 +1,8 @@
 // The channel driver of the FamiTracker import against the real one. Dn-FamiTracker's own channel handlers were compiled and
 // fed with these random songs; below are the checksums of what they wrote to the chips, one line per song.
 import assert from 'node:assert/strict';
-import {Channel, KINDS} from '../importer.mjs';
+import {Channel, KINDS as ALL} from '../importer.mjs';
+const KINDS = ALL.slice(0, 10);
 // Random notes, instruments and effects, the same for every seed. `emit` hears what FamiTracker has to be told.
 function randomSong(seed, emit = () => {}) {
   let z = seed * 7919; const R = n => {z = z * 1103515245 + 12345 & 0x7fffffff; return (z >>> 8) % n;}, P = x => R(100) < x;

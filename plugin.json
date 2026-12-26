@@ -3,7 +3,7 @@
   "kind": "importer",
   "id": "esp32-macro-tracker-ftm",
   "name": "FamiTracker importer",
-  "version": "1.0.0",
+  "version": "1.3.0",
   "extensions": [
     ".ftm",
     ".0cc",
@@ -12,6 +12,80 @@
   "worker": "importer.mjs",
   "license": "GPL-3.0-or-later",
   "source": "https://github.com/kouzerumatsukite/esp32-macro-tracker-ftm",
+  "options": [
+    {
+      "id": "samples",
+      "name": "Samples",
+      "help": "How the drum samples of the DPCM channel are played. As they are: 1920 steps a second, very close to the real thing.",
+      "choices": [
+        {
+          "id": "pulse",
+          "name": "Pulses and noise (usual)"
+        },
+        {
+          "id": "wave",
+          "name": "As they are"
+        },
+        {
+          "id": "wave2",
+          "name": "As they are, with two voices"
+        }
+      ]
+    },
+    {
+      "id": "layers",
+      "name": "Rich waves",
+      "help": "Triangle, saw, wavetables, FM and metallic noise from several pulses that are locked together, as long as there are voices left (16 in all).",
+      "choices": [
+        {
+          "id": "1",
+          "name": "One pulse (usual)"
+        },
+        {
+          "id": "2",
+          "name": "Up to 2 pulses"
+        },
+        {
+          "id": "3",
+          "name": "Up to 3 pulses"
+        },
+        {
+          "id": "4",
+          "name": "Up to 4 pulses"
+        }
+      ]
+    },
+    {
+      "id": "steps",
+      "name": "Envelopes",
+      "help": "VRC7 and 5B envelopes move 8 times in each tick instead of once, for sharper attacks and smoother fades.",
+      "choices": [
+        {
+          "id": "usual",
+          "name": "One step per tick (usual)"
+        },
+        {
+          "id": "fine",
+          "name": "8 steps per tick"
+        }
+      ]
+    },
+    {
+      "id": "macros",
+      "name": "Macros",
+      "help": "More macros mean that fewer sounds have to share one. Anything else chosen here switches this on too.",
+      "choices": [
+        {
+          "id": "usual",
+          "name": "Up to 256 (usual)"
+        },
+        {
+          "id": "many",
+          "name": "Up to 1024"
+        }
+      ]
+    }
+  ],
   "examples": [
     {
       "id": "tsukite-the-bananafox",
