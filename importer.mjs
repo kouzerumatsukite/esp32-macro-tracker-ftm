@@ -19,8 +19,8 @@ const [SPEED, JUMP, SKIP, HALT, EVOL, PORTA, PORTA_OFF, SWEEP_UP, SWEEP_DOWN, AR
   = Array.from({length: 25}, (_, i) => i + 1);
 const NOTE_RELEASE = 36, TRANSPOSE = 38, HARMONIC = 43, VOLUME_TARGET = 44;                         // 0CC and Dn
 const FROM_FILE = {33: 36, 34: 37, 35: 38, 36: 39, 37: 40, 38: 41, 39: 33, 40: 34, 41: 35};        // files number these effects in another order
-const LETTERS = {[EVOL]: 'Exx', [SWEEP_UP]: 'Hxx', [SWEEP_DOWN]: 'Ixx'};
-const DPCM_ONLY = new Set([DAC, OFFSET, RETRIGGER]);
+const LETTERS = {[EVOL]: 'Exx'};
+const DPCM_ONLY = new Set([OFFSET, RETRIGGER]);
 const VOL = 0, ARP = 1, PIT = 2, HIP = 3, DUT = 4, RELEASE = 13, NOTE_OFF = 14, ECHO = 15, EMPTY = 64, HOLD = 255;
 const starts = note => note > 0 && note < 13 || note === ECHO;
 const mod = (n, m) => (n % m + m) % m, clamp = (n, low, high) => Math.max(low, Math.min(high, n));
@@ -30,7 +30,7 @@ const even = n => {const f = Math.floor(n), d = n - f; return d > .5 || d === .5
 const MAGIC = ['FamiTracker Module', 'Dn-FamiTracker Module'];
 const latin = bytes => String.fromCharCode(...bytes);
 export const isFamiTracker = bytes => MAGIC.some(text => latin(bytes.subarray(0, text.length)) === text);
-const BLOCKS = {PARAMS: 6, HEADER: 3, INSTRUMENTS: 6, SEQUENCES: 6, SEQUENCES_VRC6: 6, FRAMES: 3, PATTERNS: 5, 'DPCM SAMPLES': 1};
+const BLOCKS = {PARAMS: 6, HEADER: 3, INSTRUMENTS: 6, SEQUENCES: 6, SEQUENCES_VRC6: 6, SEQUENCES_N163: 1, SEQUENCES_S5B: 1, FRAMES: 3, PATTERNS: 5, 'DPCM SAMPLES': 1};
 class Reader {
   constructor(bytes, name) {this.bytes = bytes; this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length); this.p = 0; this.name = name;}
   need(n) {if (n < 0 || this.p + n > this.bytes.length) throw new Error('This FamiTracker module is damaged' + (this.name ? ' in ' + this.name : '') + '.');}
@@ -79,23 +79,34 @@ export function readFamiTracker(bytes) {
     });
     for (const s of list) {s.release = r.int(); s.setting = r.int();}
   }
+  for (const chip of ['N163', 'S5B']) {
+    const r = open('SEQUENCES_' + chip, true); if (!r) continue;
+    for (let n = r.int(); n > 0; n--) {
+      const index = r.int(), kind = r.int(), size = r.byte();
+      sequences.set(chip + index + '/' + kind, {loop: r.int(), release: r.int(), setting: r.int(), items: Array.from({length: size}, () => r.signed())});
+    }
+  }
   m.instruments = new Map();
   const r = open('INSTRUMENTS');
   for (let n = r.int(); n > 0; n--) {
-    const index = r.int(), type = r.byte(), chip = {1: '2A03', 2: 'VRC6'}[type];
-    if (!chip) throw new Error('Instrument ' + index + ' is for a chip that can not be converted.');
-    const flags = Array.from({length: r.int()}, () => [r.byte(), r.byte()]);
+    const index = r.int(), type = r.byte(), chip = {1: '2A03', 2: 'VRC6', 3: 'VRC7', 4: 'FDS', 5: 'N163', 6: 'S5B'}[type];
+    if (!chip) throw new Error('This FamiTracker module is damaged in INSTRUMENTS.');
+    // Instruments for other chips stay in a module when their chip is switched off. Those with sequences can be played here too.
+    const flags = chip === 'VRC7' || chip === 'FDS' ? [] : Array.from({length: r.int()}, () => [r.byte(), r.byte()]);
+    if (chip === 'VRC7') r.take(12);
+    if (chip === 'FDS') {r.take(64 + 32 + 12); for (let i = 0; i < 3; i++) {const size = r.byte(); r.take(12 + size);}}
+    if (chip === 'N163') {const size = r.int(); r.int(); r.take(size * r.int());}
     // Which DPCM sample each key plays, how fast, and from where: [sample from 1, rate and loop bit, first level].
     const keys = type === 1 ? r.take(288) : null;
     const name = latin(r.take(r.int())).trim();
-    m.instruments.set(index, {chip, name, keys, sequences: flags.map(([on, s], kind) => on ? sequences.get(chip + s + '/' + kind) ?? null : null)});
+    m.instruments.set(index, {chip, name, keys, sequences: Array.from({length: 5}, (_, kind) => flags[kind]?.[0] ? sequences.get(chip + flags[kind][1] + '/' + kind) ?? null : null)});
   }
   const d = blocks['DPCM SAMPLES']?.version === BLOCKS['DPCM SAMPLES'] ? open('DPCM SAMPLES') : null; m.samples = new Map();
   if (d) for (let n = d.byte(); n > 0; n--) {const index = d.byte(), name = latin(d.take(d.int())).trim(); m.samples.set(index, {name, bits: d.take(d.int())});}
   const f = open('FRAMES');
   for (const song of m.songs) {
     const frames = f.int(); Object.assign(song, {speed: f.int(), tempo: f.int(), rows: f.int()});
-    if (song.rows < 1 || song.rows > 256 || frames < 1 || frames > 256) throw new Error('This FamiTracker module is damaged in FRAMES.');
+    if (song.rows < 1 || song.rows > 256 || frames < 1 || frames > 256 || song.speed < 0 || song.speed > 255 || song.tempo < 0 || song.tempo > 255) throw new Error('This FamiTracker module is damaged in FRAMES.');
     song.frames = Array.from({length: frames}, () => [...f.take(count)]);
   }
   const p = open('PATTERNS');
@@ -119,14 +130,15 @@ export class Channel {                                               // exported
   constructor(m, kind) {
     Object.assign(this, {m, kind, note: 0, period: 0, gate: false, released: false, volume: 127, defaultVolume: 120, inst: EMPTY, chip: '2A03', instVolume: 0, duty: 0, defaultDuty: 0, fine: 0x80,
       effect: 0, param: 0, speed: 0, target: 0, arpStep: 0, vibSpeed: 0, vibDepth: 0, vibPhase: m.newVibrato ? 0 : 48, tremSpeed: 0, tremDepth: 0, tremPhase: 0, harmonic: 1,
-      slide: 0, slideTarget: -1, cut: 0, release: 0, transpose: 0, transposeBy: 0, delay: 0, delayed: null, volumeDelay: -1, newVolume: 0, wide: false, sequences: [null, null, null, null, null], at: [-1, -1, -1, -1, -1], fixed: false, echo: [null, null, null, null]});
+      slide: 0, slideTarget: -1, cut: 0, release: 0, transpose: 0, transposeBy: 0, delay: 0, delayed: null, volumeDelay: -1, newVolume: 0, wide: false, sequences: [null, null, null, null, null], at: [-1, -1, -1, -1, -1], fixed: false, dac: 0,
+      sweeping: 0, sweep: 0, swept: 0, sweepWait: 0, half: null, negates: 0, echo: [null, null, null, null]});
   }
   copy() {const c = Object.assign(Object.create(Channel.prototype), this); c.sequences = [...this.sequences]; c.at = [...this.at]; c.echo = [...this.echo]; return c;}
   key() {
     const waves = this.m.newVibrato;
     return [this.note, this.period, +this.gate, +this.released, this.volume, this.instVolume, this.duty, this.fine, this.effect, this.speed, this.target, this.effect === ARPEGGIO && this.param ? this.param + ':' + this.arpStep : 0,
       this.vibSpeed, this.vibDepth, this.vibDepth || !waves ? this.vibPhase : 0, this.tremSpeed, this.tremDepth, this.tremDepth || !waves ? this.tremPhase : 0,
-      this.slide, this.slideTarget, this.cut, this.release, this.transpose, this.delay, Math.max(0, this.volumeDelay), this.harmonic, this.at].join();
+      this.slide, this.slideTarget, this.cut, this.release, this.transpose, this.delay, Math.max(0, this.volumeDelay), this.harmonic, this.sweep, this.sweep && this.swept, this.sweep && this.sweepWait, this.at].join();
   }
   get instrument() {return this.m.instruments.get(this.inst);}
   get limit() {return this.kind === 'VRC6' || this.kind === 'SAW' ? 4095 : 2047;}
@@ -164,8 +176,10 @@ export class Channel {                                               // exported
     else if (e === DELAYED_VOLUME) {if (p >> 4 && p & 15) {this.volumeDelay = (p >> 4) + 1; this.newVolume = (p & 15) << 3;}}
     else if (e === TRANSPOSE) {this.transpose = (p >> 4 & 7) + 1; this.transposeBy = p & 128 ? -(p & 15) : p & 15;}
     else if (e === HARMONIC) this.harmonic = p;
+    else if (e === SWEEP_UP || e === SWEEP_DOWN) {if (this.kind === '2A03') this.sweeping = (e === SWEEP_UP ? 0x88 : 0x80) | p & 0x77;}
   }
   play(cell) {
+    this.sweeping = 0;
     let {note, octave} = cell, none = false; const trigger = starts(note) && cell.inst !== HOLD, before = this.inst, noise = this.kind === 'NOISE';
     if (note === ECHO && octave < 4) {
       const old = this.echo[octave];
@@ -209,6 +223,7 @@ export class Channel {                                               // exported
       this.gate = true; this.released = false; this.duty = this.defaultDuty;
     }
     if (trigger && (this.effect === SLIDE_UP || this.effect === SLIDE_DOWN)) this.aim();
+    if (trigger || !note && this.sweeping) this.sweep = this.sweeping;  // it goes on until a note without one
     const instrument = this.instrument;
     if (!instrument || !trigger && this.inst === before) return;
     this.chip = instrument.chip;
@@ -252,7 +267,21 @@ export class Channel {                                               // exported
       if (down ? this.period <= this.target : this.period >= this.target) {this.set(this.target); if (e !== PORTA) this.effect = this.speed = this.target = 0;}
     }
     if (this.gate) for (let k = 0; k < 5; k++) this.step(k);
-    return this.out();
+    const out = this.out(); this.half = null;
+    return this.sweep && this.gate ? this.bend(out) : out;
+  }
+  // Hxx and Ixx: the chip bends the period by itself, 120 times a second, so the second half of a tick sounds different.
+  // On short notes that makes two pitches out of one channel. FamiTracker writes the period once and leaves it alone.
+  bend([period, duty, level]) {
+    const up = this.sweep & 8, shift = this.sweep & 7, wait = this.sweep >> 4 & 7;
+    if (this.sweep & 128) {this.swept = period; this.sweepWait = wait; this.sweep &= 127;}
+    const now = () => {
+      const silent = this.swept < 8 || !up && this.swept + (this.swept >> shift) > 2047, sound = [this.swept, duty, silent ? 0 : level];
+      if (this.sweepWait) this.sweepWait--;
+      else {this.sweepWait = wait; if (shift && !silent) this.swept += up ? -(this.swept >> shift) - this.negates : this.swept >> shift;}
+      return sound;
+    };
+    const out = now(); this.half = now(); return out;
   }
   step(k) {
     let i = this.at[k]; if (i < 0) return;
@@ -366,15 +395,18 @@ function sawPulse(step) {
   sawPulses.set(step, [d, power(want) / power(harmonics([[0, d / 255, 1]]))]);
   return sawPulses.get(step);
 }
+// Zxx on the sample channel is known as the volume control of the triangle: the higher that level stands, the less is left for
+// triangle and noise. 7F makes them 7 dB quieter.
+const under = Array.from({length: 128}, (_, d) => (rest(15, 0, d) - rest(0, 0, d)) / rest(15, 0, 0));
 // [pitch * 256 + fine as one number, duty, height, noise value or null]
-function pwm(m, kind, [period, duty, level]) {
+function pwm(m, kind, [period, duty, level], dac = 0) {
   if (kind === 'NOISE') {
     const rate = m.cpu / (m.pal ? NOISE_PAL : NOISE_PERIOD)[period];
     // The LFSR here runs at 32 kHz at most. Faster noise spreads above hearing, so it gets quieter.
-    return [0, 255, noiseLevel[+(m.samples?.size > 0)][level] * Math.min(1, Math.sqrt(NOISE_TOP / rate) * 1.05), clamp(even(254 * Math.log(rate / 16) / Math.log(NOISE_TOP / 16)), 0, 254)];
+    return [0, 255, noiseLevel[+(m.samples?.size > 0)][level] * under[dac] * Math.min(1, Math.sqrt(NOISE_TOP / rate) * 1.05), clamp(even(254 * Math.log(rate / 16) / Math.log(NOISE_TOP / 16)), 0, 254)];
   }
   const f = m.cpu / (({TRI: 32, SAW: 14})[kind] ?? 16) / (period + 1), pitch = clamp(even(48 * 256 * Math.log2(f / 32.7032)), -128 * 256, 382 * 256);
-  if (kind === 'TRI') return [pitch, 128, level ? .115 : 0, null];
+  if (kind === 'TRI') return [pitch, 128, level ? .115 * under[dac] : 0, null];
   if (kind === 'SAW') return level ? [pitch, ...sawPulse(level), null] : [pitch, 64, 0, null];
   return [pitch, even(255 * (kind === 'VRC6' ? ((duty & 7) + 1) / 16 : [1, 2, 4, 6][duty & 3] / 8)), kind === 'VRC6' ? level * VRC6_UNIT : pulseLevel[level] * (kind === 'MMC5' ? 1.13 : 1), null];
 }
@@ -429,6 +461,7 @@ function sampleSteps(m, {bits}, setting, first) {
   if (!(setting & 128)) steps.push([0, 0, 0, 0, null, false]);
   return steps;
 }
+const dacOf = cell => {const p = cell.fx.findLast(([e]) => e === DAC)?.[1]; return p === undefined ? undefined : p & 127;};
 // Notes on the DPCM channel are keys: each plays its own sample. They stay as written, and the macro brings the pitch.
 class Samples {
   // A sample starts from the level where the one before it stopped, unless its key says otherwise.
@@ -437,7 +470,10 @@ class Samples {
     if (!this.playing) return this.still;
     const {wave, tick, loop} = this.playing, at = Math.floor(this.ticks * tick); return wave[loop ? at % wave.length : Math.min(wave.length - 1, at)];
   }
-  row(cell) {if (cell.inst < EMPTY) this.inst = cell.inst;}
+  row(cell) {
+    if (cell.inst < EMPTY) this.inst = cell.inst;
+    if (!this.playing) this.still = dacOf(cell) ?? this.still;
+  }
   tick() {this.ticks++;}
   find(cell, inst = this.inst) {
     const key = cell.octave * 12 + cell.note - 1, set = this.m.instruments.get(inst)?.keys?.subarray(key * 3, key * 3 + 3);
@@ -446,7 +482,7 @@ class Samples {
   event(cell, voice, bank) {
     if (cell.note > 12) {if (cell.note === NOTE_OFF) {this.playing = null; this.still = 0;} if (!voice.sounding) return null; voice.sounding = false; return {base: 0, macro: 0, note: true};}
     const found = cell.note > 0 && this.find(cell); if (!found) return null;
-    const {sample, setting} = found, first = found.first < 128 ? found.first : this.level, id = [sample.name, setting, first].join('/');
+    const {sample, setting} = found, first = dacOf(cell) ?? (found.first < 128 ? found.first : this.level), id = [sample.name, setting, first].join('/');
     if (!this.made.has(id)) {const steps = sampleSteps(this.m, sample, setting, first); this.made.set(id, bank.add(steps, setting & 128 ? 0 : steps.length - 1, (sample.name.replace(/\.dmc$/i, '') || 'Sample') + ' · sample'));}
     this.playing = {wave: sampleWave(sample.bits, first), tick: sampleRate(this.m, setting) / this.m.rate, loop: setting & 128}; this.ticks = 0;
     const result = {base: Math.min(255, (cell.octave * 12 + cell.note - 1) * 4), macro: this.made.get(id), note: true};
@@ -457,18 +493,20 @@ class Samples {
 
 // ---- Events and their macros. A step is [pitch, duty, volume, fine, noise or null, absolute]. ----
 const pitchOf = s => s[0] * 256 + s[3];
-const stepAt = ({steps, loop}, k) => steps[k < steps.length ? k : loop + (k - loop) % (steps.length - loop)];
+// A macro may hold each step for two ticks: slow = 2.
+const indexAt = ({steps, loop, slow}, tick) => {const k = Math.floor(tick / slow); return k < steps.length ? k : loop + (k - loop) % (steps.length - loop);};
+const stepAt = (macro, tick) => macro.steps[indexAt(macro, tick)];
 class Bank {
-  macros = []; ids = new Map();
-  add(steps, loop, name) {
+  constructor(slow) {this.macros = []; this.ids = new Map(); this.slow = slow;}
+  add(steps, loop, name, slow = this.slow) {
     const tail = steps.slice(loop), text = tail.map(s => s.join());
     for (let n = 1; n <= tail.length; n++) {
       if (tail.length % n || !text.every((t, i) => t === text[i % n])) continue;
       while (loop && steps[loop - 1].join() === steps[loop - 1 + n].join()) loop--;
       steps = steps.slice(0, loop + n); break;
     }
-    const key = loop + '|' + steps.join('|');
-    if (!this.ids.has(key)) {this.ids.set(key, this.macros.length); this.macros.push({name, loop, steps});}
+    const key = slow + '|' + loop + '|' + steps.join('|');
+    if (!this.ids.has(key)) {this.ids.set(key, this.macros.length); this.macros.push({name, loop, steps, slow});}
     return this.ids.get(key);
   }
 }
@@ -483,8 +521,15 @@ function label(name, kind, out, loop) {
 }
 function makeEvent(m, ch, cell, voice, bank, force = false) {
   const {kind} = ch, trigger = starts(cell.note), state = ch.copy(), seen = new Map(), steps = [];
-  let key;
-  while (!seen.has(key = state.key()) && steps.length < 256) {seen.set(key, steps.length); const out = pwm(m, kind, state.tick()); steps.push([...out, state.fixed]);}
+  let key, halves = false;
+  while (!seen.has(key = state.key()) && steps.length < 256) {
+    seen.set(key, steps.length); const out = [...pwm(m, kind, state.tick(), ch.dac), state.fixed];
+    if (state.half && !halves && steps.length < 128) {               // from here on two steps per tick
+      halves = true; for (const [k, at] of seen) seen.set(k, at * 2);
+      steps.splice(0, steps.length, ...steps.flatMap(s => [s, s]));
+    }
+    steps.push(out); if (halves) steps.push(state.half ? [...pwm(m, kind, state.half, ch.dac), state.fixed] : out);
+  }
   const loop = seen.get(key) ?? steps.length - 1, waiting = ch.delay ? ch.delayed : null;
   let volume = kind === 'NOISE' || kind === 'TRI' ? 15 : ch.volume >> 3;
   if (waiting?.vol < 16) volume = waiting.vol;
@@ -512,7 +557,7 @@ function makeEvent(m, ch, cell, voice, bank, force = false) {
     voice.sounding = false; return {base: trigger ? base : 0, macro: 0, note: trigger || cell.note === NOTE_OFF || cell.note === RELEASE};
   }
   const name = m.instruments.get(waiting?.inst < EMPTY ? waiting.inst : ch.inst)?.name || 'Instrument';
-  const result = {base, macro: bank.add(out, loop, label(name, kind, out, loop)), note: trigger || force};
+  const result = {base, macro: bank.add(out, loop, label(name, kind, out, loop), halves ? 1 : bank.slow), note: trigger || force};
   if (voice.volume !== volume || cell.vol < 16) voice.volume = result.volume = volume;
   voice.sounding = true; return result;
 }
@@ -580,10 +625,10 @@ function share(patterns, macros, count, most) {
   }
   // A macro that several share takes the middle of their pitches, step by step.
   const middle = i => {
-    const macro = macros[used[i]], {steps, loop} = macro, sum = steps.map(() => 0), all = steps.map(() => 0);
+    const macro = macros[used[i]], {steps} = macro, sum = steps.map(() => 0), all = steps.map(() => 0);
     if (home.filter(j => j === i).length < 2) return macro;
     used.forEach((a, j) => {if (home[j] === i) weight[j].forEach((w, k) => {
-      const at = k < steps.length ? k : loop + (k - loop) % (steps.length - loop), x = stepAt(macros[a], k), y = steps[at], by = pitchOf(x) - pitchOf(y);
+      const at = indexAt(macro, k), x = stepAt(macros[a], k), y = steps[at], by = pitchOf(x) - pitchOf(y);
       if (x[2] && y[2] && x[5] === y[5] && x[4] === null && Math.abs(by) < 512) {sum[at] += w * by; all[at] += w;}
     });});
     return {...macro, steps: steps.map((x, k) => {
@@ -613,11 +658,16 @@ function convert(m, song, most = 256) {
   };
   const ids = m.channels.map((_, c) => c).filter(c => heard(c) && (!isSample(c) || (playsSample(c) ? notes.add('DPCM samples became pulses and noise') : !notes.add('DPCM notes without a sample were left out'))));
   if (!ids.length) throw new Error('This song has no notes that can be converted.');
-  const channels = ids.map(c => isSample(c) ? samples : new Channel(m, KINDS[m.channels[c]])), voices = ids.map(() => ({sounding: false})), bank = new Bank();
+  const channels = ids.map(c => isSample(c) ? samples : Object.assign(new Channel(m, KINDS[m.channels[c]]), {negates: +(m.channels[c] === 0)})), voices = ids.map(() => ({sounding: false}));
+  // A song with sweeps runs on two ticks for each of FamiTracker's. Everything else holds its steps for both.
+  const sweeps = ids.some(c => KINDS[m.channels[c]] === '2A03' && order.some(({frame}) => [...song.patterns.get(c + '/' + song.frames[frame][c])?.values() ?? []].some(x => x.fx.some(([e, p]) => (e === SWEEP_UP || e === SWEEP_DOWN) && p & 7))));
+  const parts = sweeps && m.rate <= 960 ? 2 : 1, bank = new Bank(parts);
   bank.add([[0, 0, 0, 0, null, false]], 0, 'Silence');
   // Tempo 0 (0CC and Dn) switches the tempo off: a row is as many ticks as the speed says, and Fxx is always a speed.
   const free = !song.tempo;
   let speed = song.speed, tempo = song.tempo || 2.5 * m.rate, debt = 0;
+  // The level that Zxx left. A sample moves it all the time, so after one the usual loudness counts again.
+  const dpcm = m.channels.findIndex(c => KINDS[c] === 'DPCM'), keys = new Samples(m); let dac = 0, ticks = 0;
   const patterns = [...order, ...extra.map(frame => ({frame, start: 0, end: song.rows, extra: true}))].map(({frame, start, end, extra}, number) => {
     const rows = [], frames = [], speeds = [], hex = frame.toString(16).toUpperCase().padStart(2, '0');
     for (const v of voices) v.volume = undefined;                      // every pattern states its volumes
@@ -631,13 +681,19 @@ function convert(m, song, most = 256) {
       }
       // speed * 2.5 * rate / tempo ticks per row, with the remainder carried on
       const ideal = speed * 2.5 * m.rate, length = Math.max(1, Math.ceil((ideal - debt) / tempo)); debt += length * tempo - ideal;
-      frames.push(length); speeds.push(speed + '/' + tempo);
+      if ((ticks += length) > 1e6) throw new Error('This song is hours long, which is too much for a project.');
+      frames.push(length * parts); speeds.push(speed + '/' + tempo);
+      const key = dpcm < 0 ? null : cells[dpcm], before = dac;
+      if (key) {keys.row(key); dac = key.note === NOTE_OFF || key.note > 0 && key.note < 13 && keys.find(key) ? 0 : dacOf(key) ?? dac;}
       rows.push(ids.map((c, v) => {
         const cell = cells[c], filled = cell && (cell.note || cell.inst < EMPTY || cell.vol < 16 || cell.fx.length);
-        if (!filled && !(r === start && number === loop)) return null;   // the loop starts from a known state
+        const {kind} = channels[v], quieter = dac !== before && (kind === 'TRI' || kind === 'NOISE');
+        if (quieter) channels[v].dac = dac;
+        const known = r === start && number === loop;                  // the loop starts from a known state
+        if (!filled && !quieter && !known) return null;
         if (filled) channels[v].row(cell);
         if (channels[v] === samples) return filled ? samples.event(cell, voices[v], bank) : null;
-        return makeEvent(m, channels[v], filled ? cell : {note: 0, inst: EMPTY, vol: 16, fx: []}, voices[v], bank, !filled);
+        return makeEvent(m, channels[v], filled ? cell : {note: 0, inst: EMPTY, vol: 16, fx: []}, voices[v], bank, known && !filled);
       }));
       for (const ch of channels) for (let i = 0; i < length; i++) ch.tick();
     }
@@ -645,41 +701,45 @@ function convert(m, song, most = 256) {
   });
   if (extra.length) notes.add(extra.length === 1 ? 'one frame that the song never reaches is kept as an extra pattern' : extra.length + ' frames that the song never reaches are kept as extra patterns');
   const {macros, needed, off} = share(patterns, bank.macros, ids.length, most);
-  return {patterns, macros, needed, off, names: ids.map(c => VOICE_NAMES[m.channels[c]]), loop, count: order.length, voices: ids.length, notes: [...notes], ticks: patterns.slice(0, order.length).reduce((n, p) => n + p.frames.reduce((a, b) => a + b), 0)};
+  return {patterns, macros, needed, off, parts, names: ids.map(c => VOICE_NAMES[m.channels[c]]), loop, count: order.length, voices: ids.length, notes: [...notes], ticks: patterns.slice(0, order.length).reduce((n, p) => n + p.frames.reduce((a, b) => a + b), 0)};
 }
 
 // The project of one song, and what was left out in words.
 export function famiTrackerProject(m, number = 0) {
-  const song = m.songs[number], {patterns, macros, loop, count, notes, needed, off, ...result} = convert(m, song);
+  const song = m.songs[number], {patterns, macros, loop, count, notes, needed, off, parts, ...result} = convert(m, song);
   if (macros.length > 256) throw new Error('This song needs ' + needed + ' different macros, and a project holds 256.');
   if (off > 3) notes.push(needed + ' different sounds share 256 macros, about ' + Math.round(off) + ' cents off');
   const playing = patterns.slice(0, count), steady = playing.every(p => new Set(p.speeds).size === 1), tempos = new Set(patterns.flatMap(p => p.speeds.map(s => Number(s.split('/')[1]))));
-  const tempo = [...tempos][0], simple = steady && tempos.size === 1 && m.rate === 60 && tempo >= 32 && tempo <= 255;
+  const tempo = [...tempos][0], simple = parts === 1 && steady && tempos.size === 1 && m.rate === 60 && tempo >= 32 && tempo <= 255;
   const speeds = playing.map(p => Number(p.speeds[0].split('/')[0])), often = speeds.toSorted((a, b) => speeds.filter(s => s === b).length - speeds.filter(s => s === a).length || speeds.indexOf(a) - speeds.indexOf(b))[0];
   const groove = simple ? often : Math.max(1, Math.round(result.ticks / playing.reduce((n, p) => n + p.rows.length, 0)));
   const fill = (list, value) => [...list, ...Array(256 - list.length).fill(value)];
   const clean = cell => !cell || cell.macro === null && cell.volume === undefined ? null : {base: cell.base, macro: cell.macro, ...(cell.volume === undefined ? {} : {volume: cell.volume})};
   const title = (m.title || 'FamiTracker song') + (m.songs.length > 1 ? ' · ' + (song.name || 'Song ' + (number + 1)) : '');
   const project = {
-    schema: 1, noiseTop: NOISE_TOP, voiceCount: result.voices, timingHz: m.rate, framesPerRow: groove, groove: [groove], tempo: simple ? tempo : 150, autoMacro: true,
+    schema: 1, noiseTop: NOISE_TOP, voiceCount: result.voices, timingHz: m.rate * parts, framesPerRow: groove, groove: [groove], tempo: simple ? tempo : 150, autoMacro: true,
     name: title.slice(0, 80), ...(m.artist ? {artist: m.artist} : {}), subtitle: ((m.artist ? 'By ' + m.artist + ' · ' : '') + 'from FamiTracker').slice(0, 120),
-    macros: macros.map(({name, steps, loop}) => ({name, loopstart: loop, loopend: steps.length, rate: 1, releaseMacro: null,
+    macros: macros.map(({name, steps, loop, slow}) => ({name, loopstart: loop, loopend: steps.length, rate: 1 / slow, releaseMacro: null,
       pitches: fill(steps.map(s => s[0] & 255), 0), relative: fill(steps.map(s => !s[5]), true), duties: fill(steps.map(s => s[1]), 0), volumes: fill(steps.map(s => s[2]), 255),
       ...(steps.some(s => s[4] !== null) ? {noiseFreq: fill(steps.map(s => s[4] === null ? 0 : s[4] + 1), 0)} : {}), ...(steps.some(s => s[3]) ? {fine: fill(steps.map(s => s[3] & 255), 0)} : {})})),
-    patterns: patterns.map(p => ({name: p.name, loop: true, loopstart: 0, loopend: p.rows.length, ...(simple ? {} : {frames: p.frames}), rows: p.rows.map(row => row.map(clean))})),
+    patterns: patterns.map(p => ({name: p.name, loop: true, loopstart: 0, loopend: p.rows.length, ...(simple || p.frames.every(n => n === groove) ? {} : {frames: p.frames}), rows: p.rows.map(row => row.map(clean))})),
     mixer: result.names.map(name => ({name})), playMode: 'song', songLoop: loop !== null, songLoopStart: loop ?? 0, songOrder: playing.map((_, i) => i),
     ...(simple && speeds.some(s => s !== often) ? {songSlots: speeds.map(s => s === often ? null : {groove: [s]})} : {})
   };
   return {project, notes};
 }
 
+// tetris.0cc is called tetris.
+export const fileTitle = name => String(name ?? '').replace(/^.*[\\/]/, '').replace(/(\.(ftm|0cc|dnm))+$/i, '').replaceAll('_', ' ').trim();
+
 // ---- The plugin ----
 // Asked with {api, name, bytes, song}: bytes is the file, song the number of the wanted song if it was asked before.
 // Answers {project, notes}, or {songs: [name]} if there are several and none was chosen, or {error}. Plain data only.
-export function answer({api, bytes, song}) {
+export function answer({api, name, bytes, song}) {
   try {
     if (api !== API) throw new Error('This tracker and the FamiTracker importer do not know each other yet. Reload the page, or update the older one.');
     const module = readFamiTracker(new Uint8Array(bytes));
+    module.title ||= fileTitle(name);                                  // many modules have no title of their own
     if (module.songs.length > 1 && song === undefined) return {songs: module.songs.map((s, i) => s.name || 'Song ' + (i + 1))};
     if (!module.songs[song ?? 0]) throw new Error('This module has no such song.');
     return famiTrackerProject(module, song ?? 0);
