@@ -1,10 +1,11 @@
-// FamiTracker modules (.ftm, .0cc, .dnm: 2A03, VRC6 and MMC5) as ESP32 Macro Tracker projects. See docs/conversion.md.
+// FamiTracker modules (.ftm, .0cc, .dnm: 2A03, VRC6, VRC7, MMC5, N163 and 5B) as ESP32 Macro Tracker projects. See docs/conversion.md.
 // One file without imports: a library for Node and pages, and by itself a Web Worker, which is how the tracker runs it.
 //
 // The module is played the way FamiTracker's driver does, one tick at a time: periods, instrument sequences,
 // slides, vibrato, fine pitch, delays and cuts. Each event starts a macro that holds what the channel does from
 // there on, so rows, notes and the volume column stay where they were written. Pitch keeps the chip's own tuning.
 // PWM has no triangle or saw: the triangle becomes a square, the saw a narrow pulse, about as loud as they were.
+// FM voices and wavetables are worked out as waves, and each wave becomes the pulse that comes closest.
 // DPCM samples are decoded and followed tick by tick: their strongest pitch becomes a pulse, the rest noise.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -12,14 +13,17 @@
 // 0CC-FamiTracker, Copyright (C) 2014-2018 HertzDevil, and FamiTracker, Copyright (C) 2005-2020 Jonathan Liss.
 export const API = 1, NOISE_TOP = 32000;                               // the tracker's plugin protocol, and its fastest noise clock
 
-export const KINDS = ['2A03', '2A03', 'TRI', 'NOISE', 'DPCM', 'VRC6', 'VRC6', 'SAW', 'MMC5', 'MMC5'];
-const VOICE_NAMES = ['Pulse 1', 'Pulse 2', 'Triangle', 'Noise', 'Samples', 'VRC6 pulse 1', 'VRC6 pulse 2', 'VRC6 saw', 'MMC5 pulse 1', 'MMC5 pulse 2'];
-const LABELS = {'2A03': 'pulse', MMC5: 'pulse', VRC6: 'pulse', SAW: 'saw', TRI: 'triangle', NOISE: 'noise', DPCM: 'sample'};
+export const KINDS = ['2A03', '2A03', 'TRI', 'NOISE', 'DPCM', 'VRC6', 'VRC6', 'SAW', 'MMC5', 'MMC5', null, ...Array(8).fill('N163'), null, ...Array(6).fill('VRC7'), ...Array(3).fill('S5B')];
+const VOICE_NAMES = ['Pulse 1', 'Pulse 2', 'Triangle', 'Noise', 'Samples', 'VRC6 pulse 1', 'VRC6 pulse 2', 'VRC6 saw', 'MMC5 pulse 1', 'MMC5 pulse 2', '',
+  ...Array.from({length: 8}, (_, i) => 'N163 wave ' + (i + 1)), 'FDS', ...Array.from({length: 6}, (_, i) => 'VRC7 FM ' + (i + 1)), ...Array.from({length: 3}, (_, i) => '5B square ' + (i + 1))];
+const LABELS = {'2A03': 'pulse', MMC5: 'pulse', VRC6: 'pulse', SAW: 'saw', TRI: 'triangle', NOISE: 'noise', DPCM: 'sample', N163: 'wave', VRC7: 'FM', S5B: 'square'};
 const [SPEED, JUMP, SKIP, HALT, EVOL, PORTA, PORTA_OFF, SWEEP_UP, SWEEP_DOWN, ARPEGGIO, VIBRATO, TREMOLO, PITCH, DELAY, DAC, UP, DOWN, DUTY, OFFSET, SLIDE_UP, SLIDE_DOWN, VOLUME_SLIDE, CUT, RETRIGGER, DELAYED_VOLUME]
   = Array.from({length: 25}, (_, i) => i + 1);
-const NOTE_RELEASE = 36, TRANSPOSE = 38, HARMONIC = 43, VOLUME_TARGET = 44;                         // 0CC and Dn
+const DPCM_RATE = 29, ENV_SHAPE = 30, ENV_HIGH = 31, ENV_LOW = 32, S5B_NOISE = 33, FM_PORT = 34, FM_WRITE = 35;
+const NOTE_RELEASE = 36, GROOVE = 37, TRANSPOSE = 38, HARMONIC = 43, VOLUME_TARGET = 44;                         // 0CC and Dn
 const FROM_FILE = {33: 36, 34: 37, 35: 38, 36: 39, 37: 40, 38: 41, 39: 33, 40: 34, 41: 35};        // files number these effects in another order
 const LETTERS = {[EVOL]: 'Exx'};
+const KNOWN = new Set([DPCM_RATE, ENV_SHAPE, ENV_HIGH, ENV_LOW, S5B_NOISE, FM_PORT, FM_WRITE, NOTE_RELEASE, GROOVE, TRANSPOSE, HARMONIC, VOLUME_TARGET]);
 const DPCM_ONLY = new Set([OFFSET, RETRIGGER]);
 const VOL = 0, ARP = 1, PIT = 2, HIP = 3, DUT = 4, RELEASE = 13, NOTE_OFF = 14, ECHO = 15, EMPTY = 64, HOLD = 255;
 const starts = note => note > 0 && note < 13 || note === ECHO;
@@ -30,7 +34,8 @@ const even = n => {const f = Math.floor(n), d = n - f; return d > .5 || d === .5
 const MAGIC = ['FamiTracker Module', 'Dn-FamiTracker Module'];
 const latin = bytes => String.fromCharCode(...bytes);
 export const isFamiTracker = bytes => MAGIC.some(text => latin(bytes.subarray(0, text.length)) === text);
-const BLOCKS = {PARAMS: 6, HEADER: 3, INSTRUMENTS: 6, SEQUENCES: 6, SEQUENCES_VRC6: 6, SEQUENCES_N163: 1, SEQUENCES_S5B: 1, FRAMES: 3, PATTERNS: 5, 'DPCM SAMPLES': 1};
+// Block versions from FamiTracker 0.3.5 on, and those of 0CC and Dn.
+const BLOCKS = {PARAMS: [2, 9], HEADER: [2, 4], INSTRUMENTS: [2, 7], SEQUENCES: [3, 6], SEQUENCES_VRC6: [3, 6], SEQUENCES_N163: [0, 1], SEQUENCES_N106: [0, 1], SEQUENCES_S5B: [0, 1], FRAMES: [2, 3], PATTERNS: [2, 6], 'DPCM SAMPLES': [1, 1]};
 class Reader {
   constructor(bytes, name) {this.bytes = bytes; this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length); this.p = 0; this.name = name;}
   need(n) {if (n < 0 || this.p + n > this.bytes.length) throw new Error('This FamiTracker module is damaged' + (this.name ? ' in ' + this.name : '') + '.');}
@@ -52,39 +57,51 @@ export function readFamiTracker(bytes) {
   const open = (name, optional) => {
     const block = blocks[name];
     if (!block) {if (optional) return null; throw new Error('This FamiTracker module has no ' + name + ' block.');}
-    if (block.version !== BLOCKS[name]) throw new Error('This module was saved by another version of FamiTracker (' + name + ' ' + block.version + '). Only files like those of FamiTracker 0.4.6 can be opened.');
-    return new Reader(block.data, name);
+    const [oldest, newest] = BLOCKS[name];
+    if (block.version < oldest || block.version > newest) throw new Error('This module was saved by ' + (block.version < oldest ? 'a very old' : 'an unknown') + ' version of FamiTracker (' + name + ' ' + block.version + ').' + (block.version < oldest ? ' Save it again with FamiTracker 0.4.6 or newer.' : ''));
+    return Object.assign(new Reader(block.data, name), {version: block.version});
   };
-  const m = {}, params = open('PARAMS'), chips = params.byte();
-  const other = [[2, 'VRC7'], [4, 'FDS'], [16, 'N163'], [32, 'S5B']].filter(([bit]) => chips & bit).map(([, name]) => name);
-  if (other.length) throw new Error('This module uses ' + other.join(' and ') + '. Only 2A03, VRC6 and MMC5 can be converted so far.');
+  const m = {}, params = open('PARAMS'), chips = params.byte(), {version} = params;
   const count = params.int();
-  m.pal = params.int() === 1; m.rate = params.int() || (m.pal ? 50 : 60);
-  m.newVibrato = params.int() === 1; params.int(); params.int(); m.split = params.int();
-  if (count < 5 || count > KINDS.length || m.rate < 12 || m.rate > 1920) throw new Error('This FamiTracker module has settings that make no sense.');
+  if (chips & 4 && count > 5) throw new Error('This module uses the FDS. Every other chip can be converted, but not this one so far.');
+  m.pal = params.int() === 1;
+  if (version >= 7) {const type = params.int(), rate = params.int(); m.rate = type === 1 && rate ? Math.round(1e6 / rate) : 0;} else m.rate = params.int();
+  m.rate ||= m.pal ? 50 : 60;
+  m.newVibrato = version > 2 && params.int() === 1; if (version >= 9) params.int();
+  if (version > 3 && version < 7) {params.int(); params.int();}
+  m.n163 = version >= 5 && chips & 16 ? params.int() : 1;              // N163 channels: the more there are, the lower each one's rate
+  m.split = version >= 6 ? params.int() : 21;
+  m.tuning = version === 8 ? params.signed() + params.signed() / 100 : 0;
+  if (count < 5 || count > KINDS.length || m.rate < 12 || m.rate > 1920 || m.n163 < 1 || m.n163 > 8) throw new Error('This FamiTracker module has settings that make no sense.');
   const info = blocks.INFO?.data ?? new Uint8Array(96), string = i => latin(info.subarray(i * 32, i * 32 + 32)).replace(/\0[^]*$/, '').trim();
   m.title = string(0); m.artist = string(1); m.copyright = string(2);
+  // 0CC and Dn: slides in steps of 1/32 semitone, the tuning of the whole song, and in Dn how loud each chip is, in 1/10 dB.
+  m.linear = false; m.levels = {};
+  if (blocks.PARAMS_EXTRA) {const r = new Reader(blocks.PARAMS_EXTRA.data, 'PARAMS_EXTRA'); m.linear = r.int() !== 0; if (blocks.PARAMS_EXTRA.version >= 2) m.tuning = r.signed() + r.signed() / 100;}
+  if (blocks.JSON) try {const levels = JSON.parse(latin(blocks.JSON.data).replace(/\0[^]*$/, '')); for (const [key, value] of Object.entries(levels)) if (/^(apu1|apu2|vrc6|vrc7|mmc5|n163|s5b)-offset$/.test(key) && Math.abs(value) <= 240) m.levels[key.slice(0, -7)] = value / 10;} catch {}
 
   const header = open('HEADER'), songs = header.byte() + 1;
-  m.songs = Array.from({length: songs}, () => ({name: header.text().trim(), columns: [], patterns: new Map()}));
+  m.songs = Array.from({length: songs}, () => ({name: header.version >= 3 ? header.text().trim() : '', columns: [], patterns: new Map()}));
   m.channels = Array.from({length: count}, () => {const id = header.byte(); for (const song of m.songs) song.columns.push(header.byte() + 1); return id;});
-  if (m.channels.some(id => id >= KINDS.length)) throw new Error('This module has channels that can not be converted.');
+  // FamiTracker goes by the chips and does not read the numbers of the channels, which some converters leave wrong.
+  const span = (from, n) => Array.from({length: n}, (_, i) => from + i), order = [span(0, 5), chips & 1 ? span(5, 3) : [], chips & 8 ? span(8, 2) : [], chips & 16 ? span(11, m.n163) : [], chips & 2 ? span(20, 6) : [], chips & 32 ? span(26, 3) : []].flat();
+  if (count === order.length) m.channels = order;
+  if (count > 5) m.pal = false;                                        // these chips only exist on NTSC
+  if (m.channels.some(id => !KINDS[id])) throw new Error('This module has channels that can not be converted.');
 
   const sequences = new Map();
-  for (const [name, chip] of [['SEQUENCES', '2A03'], ['SEQUENCES_VRC6', 'VRC6']]) {
+  for (const [name, chip] of [['SEQUENCES', '2A03'], ['SEQUENCES_VRC6', 'VRC6'], ['SEQUENCES_N163', 'N163'], ['SEQUENCES_N106', 'N163'], ['SEQUENCES_S5B', 'S5B']]) {
     const r = open(name, true); if (!r) continue;
-    const list = Array.from({length: r.int()}, () => {
-      const index = r.int(), kind = r.int(), size = r.byte(), loop = r.int(), s = {loop, items: Array.from({length: size}, () => r.signed())};
+    const inside = r.version === 4 || chip === 'N163' || chip === 'S5B', list = Array.from({length: r.int()}, () => {
+      const index = r.int(), kind = r.int(), size = r.byte(), s = {loop: r.int(), release: -1, setting: 0, items: []};
+      if (inside) {s.release = r.int(); s.setting = r.int();}
+      s.items = Array.from({length: size}, () => r.signed()); if (s.loop >= size) s.loop = -1;
       sequences.set(chip + index + '/' + kind, s); return s;
     });
-    for (const s of list) {s.release = r.int(); s.setting = r.int();}
-  }
-  for (const chip of ['N163', 'S5B']) {
-    const r = open('SEQUENCES_' + chip, true); if (!r) continue;
-    for (let n = r.int(); n > 0; n--) {
-      const index = r.int(), kind = r.int(), size = r.byte();
-      sequences.set(chip + index + '/' + kind, {loop: r.int(), release: r.int(), setting: r.int(), items: Array.from({length: size}, () => r.signed())});
+    if (!inside && r.version === 5) for (let index = 0; index < 128; index++) for (let kind = 0; kind < 5; kind++) {
+      const release = r.int(), setting = r.int(), s = sequences.get(chip + index + '/' + kind); if (s) Object.assign(s, {release, setting});
     }
+    if (!inside && r.version >= 6) for (const s of list) {s.release = r.int(); s.setting = r.int();}
   }
   m.instruments = new Map();
   const r = open('INSTRUMENTS');
@@ -93,28 +110,49 @@ export function readFamiTracker(bytes) {
     if (!chip) throw new Error('This FamiTracker module is damaged in INSTRUMENTS.');
     // Instruments for other chips stay in a module when their chip is switched off. Those with sequences can be played here too.
     const flags = chip === 'VRC7' || chip === 'FDS' ? [] : Array.from({length: r.int()}, () => [r.byte(), r.byte()]);
-    if (chip === 'VRC7') r.take(12);
+    let keys = null, patch = null, waves = null;
+    if (chip === 'VRC7') {const number = r.int(); patch = {number, own: [...r.take(8)]};}
     if (chip === 'FDS') {r.take(64 + 32 + 12); for (let i = 0; i < 3; i++) {const size = r.byte(); r.take(12 + size);}}
-    if (chip === 'N163') {const size = r.int(); r.int(); r.take(size * r.int());}
+    if (chip === 'N163') {
+      const size = r.int(); r.int(); if (r.version >= 8) r.int();
+      const number = r.int(); if (size < 4 || size > 256 || number < 1 || number > 64) throw new Error('This FamiTracker module is damaged in INSTRUMENTS.');
+      waves = Array.from({length: number}, () => [...r.take(size)].map(x => x & 15));
+    }
     // Which DPCM sample each key plays, how fast, and from where: [sample from 1, rate and loop bit, first level].
-    const keys = type === 1 ? r.take(288) : null;
+    if (chip === '2A03') {
+      keys = new Uint8Array(288).fill(255);
+      const list = r.version >= 7 ? Array.from({length: r.int()}, () => null) : Array(96).fill(null);
+      list.forEach((_, i) => {const key = r.version >= 7 ? r.byte() : i, sample = r.byte(), setting = r.byte(), first = r.version > 5 ? r.byte() : 255; if (key < 96) keys.set([sample, setting, first], key * 3);});
+      for (let k = 0; k < 288; k += 3) if (keys[k] === 255) keys[k] = 0;
+    }
     const name = latin(r.take(r.int())).trim();
-    m.instruments.set(index, {chip, name, keys, sequences: Array.from({length: 5}, (_, kind) => flags[kind]?.[0] ? sequences.get(chip + flags[kind][1] + '/' + kind) ?? null : null)});
+    m.instruments.set(index, {chip, name, keys, patch, waves, sequences: Array.from({length: 5}, (_, kind) => flags[kind]?.[0] ? sequences.get(chip + flags[kind][1] + '/' + kind) ?? null : null)});
   }
-  const d = blocks['DPCM SAMPLES']?.version === BLOCKS['DPCM SAMPLES'] ? open('DPCM SAMPLES') : null; m.samples = new Map();
+  const d = open('DPCM SAMPLES', true); m.samples = new Map();
   if (d) for (let n = d.byte(); n > 0; n--) {const index = d.byte(), name = latin(d.take(d.int())).trim(); m.samples.set(index, {name, bits: d.take(d.int())});}
   const f = open('FRAMES');
   for (const song of m.songs) {
-    const frames = f.int(); Object.assign(song, {speed: f.int(), tempo: f.int(), rows: f.int()});
+    const frames = f.int(); Object.assign(song, {speed: f.int(), tempo: f.version >= 3 ? f.int() : m.pal ? 125 : 150});
+    if (f.version < 3 && song.speed >= 20) {song.tempo = song.speed; song.speed = 6;}
+    song.rows = f.int();
     if (song.rows < 1 || song.rows > 256 || frames < 1 || frames > 256 || song.speed < 0 || song.speed > 255 || song.tempo < 0 || song.tempo > 255) throw new Error('This FamiTracker module is damaged in FRAMES.');
     song.frames = Array.from({length: frames}, () => [...f.take(count)]);
   }
+  // Grooves of 0CC: speeds that take turns, row by row.
+  m.grooves = new Map();
+  if (blocks.GROOVES) {
+    const r = new Reader(blocks.GROOVES.data, 'GROOVES');
+    for (let n = r.byte(); n > 0; n--) {const index = r.byte(), size = r.byte(); m.grooves.set(index, [...r.take(size)].map(x => x || 1));}
+    const flags = r.byte(); m.songs.forEach((song, i) => {if (i < flags && r.byte() === 1) song.groove = song.speed;});
+  }
   const p = open('PATTERNS');
   while (p.left) {
-    const song = m.songs[p.int()], channel = p.int(), index = p.int(), rows = new Map();
+    const song = m.songs[p.int()], channel = p.int(), index = p.int(), rows = new Map(), short = p.version >= 6;
     for (let n = p.int(); n > 0; n--) {
-      const row = p.int(), [note, octave, inst, vol] = p.take(4), fx = Array.from({length: song?.columns[channel] ?? 1}, () => [p.byte(), p.byte()]);
-      rows.set(row, {note, octave, inst, vol, fx: fx.filter(e => e[0]).map(([e, p]) => [FROM_FILE[e] ?? e, p])});
+      const row = short ? p.byte() : p.int(), [note, octave, inst, vol] = p.take(4), fx = Array.from({length: short ? 4 : song?.columns[channel] ?? 1}, () => {const e = p.byte(); return [e, short && !e ? 0 : p.byte()];});
+      const old = ([e, x]) => p.version > 2 ? [e, x] : e === PORTA_OFF ? [PORTA, 0] : e === PORTA && x < 255 ? [e, x + 1] : [e, x];
+      const kind = KINDS[m.channels[channel]], turned = p.version === 3 && kind === 'VRC7' ? {[UP]: DOWN, [DOWN]: UP} : {};
+      rows.set(row, {note, octave, inst, vol, fx: fx.filter(e => e[0]).map(old).map(([e, p]) => [turned[e] ?? FROM_FILE[e] ?? e, p])});
     }
     song?.patterns.set(channel + '/' + index, rows);
   }
@@ -126,27 +164,126 @@ const cellAt = (song, frame, channel, row) => song.patterns.get(channel + '/' + 
 // Behaves like the channel handlers of Dn-FamiTracker, checked against them tick by tick; the comments name what is easy to
 // get wrong. Effects and sequences work on the same period, effects first, so a sequence may overrule a slide.
 const DEPTH = [1, 1.5, 2.5, 4, 5, 7, 10, 12, 14, 17, 22, 30, 44, 64, 96, 128], OLD_DEPTH = [1, 1, 2, 3, 4, 7, 8, 15, 16, 31, 32, 63, 64, 127, 128, 255];
+const TAU = Math.PI * 2;
+// ---- The FM voice of the VRC7 ----
+// Two sines, one bending the other, each with its own envelope. The envelopes run as in emu2413 (Copyright (c) 2001-2019
+// Mitsutaka Okazaki, MIT License); the wave of a moment is worked out from both levels. Its slow vibrato is left out, its tremolo is its average.
+const PATCHES = [[], [3, 33, 5, 6, 232, 129, 66, 39], [19, 65, 20, 13, 216, 246, 35, 18], [17, 17, 8, 8, 250, 178, 32, 18], [49, 97, 12, 7, 168, 100, 97, 39], [50, 33, 30, 6, 225, 118, 1, 40], [2, 1, 6, 0, 163, 226, 244, 244],
+  [33, 97, 29, 7, 130, 129, 17, 7], [35, 33, 34, 23, 162, 114, 1, 23], [53, 17, 37, 0, 64, 115, 114, 1], [181, 1, 15, 15, 168, 165, 81, 2], [23, 193, 36, 7, 248, 248, 34, 18], [113, 35, 17, 6, 101, 116, 24, 22], [1, 2, 211, 5, 201, 149, 3, 2],
+  [97, 99, 12, 0, 148, 192, 51, 246], [33, 114, 13, 0, 193, 213, 86, 6]];      // Nuke.YKT's reading of the chip
+const KEY_LEVEL = [0, 9, 12, 13.875, 15, 16.125, 16.875, 17.625, 18, 18.75, 19.125, 19.5, 19.875, 20.25, 20.625, 21], MULTIPLE = [.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 12, 12, 15, 15];
+const EG_STEPS = [[0, 1, 0, 1, 0, 1, 0, 1], [0, 1, 0, 1, 1, 1, 0, 1], [0, 1, 1, 1, 0, 1, 1, 1], [0, 1, 1, 1, 1, 1, 1, 1]], ATTACK = 0, DECAY = 1, SUSTAIN = 2, FADE = 3, DAMP = 4;
+class FM {
+  own = [0, 0, 0, 0, 0, 0, 0, 0]; patch = 0; number = 0; block = 0; volume = 0; pressed = false; late = false; count = 0;
+  slots = [{state: FADE, level: 127}, {state: FADE, level: 127}];      // the one that bends, the one that is heard; 3/8 dB down per level
+  copy() {const c = Object.assign(new FM(), this); c.own = [...this.own]; c.slots = this.slots.map(s => ({...s})); return c;}
+  key() {return [this.patch, this.patch ? '' : this.own, this.number, this.block, this.volume, +this.pressed, +this.late, this.slots.some(s => s.moves) ? this.count : '', ...this.slots.flatMap(s => [s.state, s.level])].join(' ');}
+  set(patch, number, block, volume) {Object.assign(this, {patch, number, block, volume});}
+  press(again) {
+    this.late = again;
+    if (this.pressed && !again) return;
+    this.pressed = true; this.count = 0; for (const s of this.slots) s.state = DAMP;
+  }
+  release(slowly) {this.late = slowly; if (this.pressed) {this.pressed = false; this.slots[1].state = FADE;}}
+  part(i) {
+    const b = this.patch ? PATCHES[this.patch] : this.own;
+    return {steady: b[i] >> 5 & 1, scaled: b[i] >> 4 & 1, multiple: MULTIPLE[b[i] & 15], attack: b[4 + i] >> 4, decay: b[4 + i] & 15, sustain: b[6 + i] >> 4, release: b[6 + i] & 15,
+      total: i ? (15 - this.volume) * 8 : (b[2] & 63) * 2, slope: b[2 + i] >> 6, trembles: b[i] >> 7 ? 6 : 0, half: b[3] >> 3 + i & 1, feedback: b[3] & 7};
+  }
+  // How far the level of a part is down: its own, and more for high notes.
+  down(part) {
+    const by = part.slope ? Math.trunc(2 * KEY_LEVEL[this.number >> 5] - 6 * (7 - this.block)) : 0;
+    return part.total + part.trembles + (by > 0 ? Math.trunc((by >> 3 - part.slope) / .375) : 0);
+  }
+  run(samples) {
+    for (let i = 0; i < 2; i++) {
+      const slot = this.slots[i], part = this.part(i), above = part.scaled ? this.block << 1 | this.number >> 8 : this.block >> 1; let n = 0;
+      while (n < samples) {
+        const {state} = slot, rate = !i && !this.pressed ? 0 : [part.attack, part.decay, part.steady ? 0 : part.release, this.late ? 5 : part.steady ? part.release : 7, 12][state];
+        if (state === DECAY && slot.level >> 3 === part.sustain) {slot.state = SUSTAIN; continue;}
+        slot.moves = rate > 0 && (state < SUSTAIN || state === DAMP || slot.level < 127); if (!slot.moves) break;
+        const high = Math.min(15, rate + (above >> 2)), low = above & 3, shift = high < (state === ATTACK ? 12 : 13) ? 13 - high : 0, period = state === ATTACK ? shift > 2 ? 1 << shift : 4 : 1 << shift;
+        const at = this.count + n, next = shift || state === ATTACK ? Math.ceil((at + 1) / period) * period : at + 1; n += next - at;
+        if (n > samples) break;
+        const turn = EG_STEPS[low];
+        if (state === ATTACK) {
+          for (let k = 0; k < 4 && slot.level; k++) {                  // four samples in a row share a step
+            const by = high === 15 ? 0 : high >= 12 ? 16 - high - turn[(next & 12) >> 1] : turn[next >> shift & 7] ? 4 : 0;
+            if (by) slot.level = Math.max(0, slot.level - (slot.level >> by) - 1);
+          }
+          if (!slot.level) slot.state = DECAY;
+        } else {
+          slot.level = Math.min(127, slot.level + (high === 15 ? 2 : high === 14 ? turn[(next & 12) >> 1] + 1 : high === 13 ? turn[(next & 12) >> 1 | next & 1] : turn[next >> shift & 7]));
+          if (state === DAMP && slot.level >= 123) {if (Math.min(15, part.attack + (above >> 2)) === 15) {slot.state = DECAY; slot.level = 0;} else slot.state = ATTACK;}
+        }
+      }
+    }
+    this.count += samples;
+  }
+  // What sounds now: [the wave's name, its frequency, how loud, a function that draws it].
+  sound() {
+    const [bends, heard] = [this.part(0), this.part(1)], gone = this.slots[1].level > 123, down = this.slots[1].level + this.down(heard);
+    const deep = this.slots[0].level > 123 ? 127 : Math.min(127, Math.round((this.slots[0].level + this.down(bends)) / 4) * 4), loud = gone || down > 126 ? 0 : 10 ** (-.375 * down / 20);
+    const both = bends.multiple % 1 || heard.multiple % 1 ? 2 : 1, a = bends.multiple * both, b = heard.multiple * both, {feedback} = bends, forms = bends.half + heard.half * 2;
+    // While the heard sine stands out, it is the pitch; bent more, the wave repeats at their common one. That is decided at the note's
+    // strongest moment, or it would jump an octave while it fades.
+    const swing = 8 * Math.PI * 10 ** (-.375 * this.down(bends) / 20), times = b > 1 && b % a === 0 && swing < 1 ? b : 1;
+    return {times, id: [deep, a, b, feedback, forms].join('/'), hz: 3579545 / 72 * this.number * 2 ** this.block / 2 ** 19 / both, loud, draw: () => {
+      const n = 512, wave = new Float32Array(n), depth = deep > 126 ? 0 : 10 ** (-.375 * deep / 20), sine = (x, half) => {const y = Math.sin(TAU * x); return half ? Math.max(0, y) : y;}; let old = 0, older = 0;
+      // The bending wave swings by 4 turns at most, and by up to two turns of itself.
+      for (let i = -n; i < n; i++) {
+        const now = depth * sine(a * i / n + (feedback ? (old + older) * 2 ** (feedback - 9) * 4 : 0), bends.half); older = old; old = now;
+        if (i >= 0) wave[i] = sine(b * i / n + now * 4, heard.half);
+      }
+      return wave;
+    }};
+  }
+}
+
+const A3 = 45, C0 = 440 * 2 ** (-A3 / 12), SQUARE = 64, NOISY = 128, ENVELOPE = 32;
+// Chips that count frequencies up instead of periods down.
+const RISING = {N163: true, VRC7: true}, HALTED = 0, STRUCK = 1, ON = 2, LET_GO = 3;
 export class Channel {                                               // exported for its test
   constructor(m, kind) {
+    this.table = kind === 'NOISE' ? null : Array.from({length: kind === 'VRC7' ? 13 : 96}, (_, note) => {
+      const f = C0 * 2 ** ((note + (m.tuning ?? 0)) / 12);
+      if (kind === 'N163') return Math.min(65535, Math.round(f * 15 * 262144 * (m.n163 ?? 1) / m.cpu));
+      if (kind === 'VRC7') return Math.round(f * 2 ** 18 / (3579545 / 72));
+      return Math.round(m.cpu / ((kind === 'SAW' ? 14 : 16) * f) - (kind === 'S5B' ? 0 : 1));
+    });
     Object.assign(this, {m, kind, note: 0, period: 0, gate: false, released: false, volume: 127, defaultVolume: 120, inst: EMPTY, chip: '2A03', instVolume: 0, duty: 0, defaultDuty: 0, fine: 0x80,
       effect: 0, param: 0, speed: 0, target: 0, arpStep: 0, vibSpeed: 0, vibDepth: 0, vibPhase: m.newVibrato ? 0 : 48, tremSpeed: 0, tremDepth: 0, tremPhase: 0, harmonic: 1,
       slide: 0, slideTarget: -1, cut: 0, release: 0, transpose: 0, transposeBy: 0, delay: 0, delayed: null, volumeDelay: -1, newVolume: 0, wide: false, sequences: [null, null, null, null, null], at: [-1, -1, -1, -1, -1], fixed: false, dac: 0,
-      sweeping: 0, sweep: 0, swept: 0, sweepWait: 0, half: null, negates: 0, echo: [null, null, null, null]});
+      sweeping: 0, sweep: 0, swept: 0, sweepWait: 0, half: null, negates: 0, psg: {noise: 0, usual: 0, high: 0, low: 0, shape: 0, at: 0}, follows: 0, waves: null, echo: [null, null, null, null]});
+    if (kind === 'S5B') this.duty = this.defaultDuty = SQUARE;
+    if (kind === 'VRC7') Object.assign(this, {fm: new FM(), octave: -1, before: -1, command: HALTED, newPatch: null, nextDuty: null, port: 0});
   }
-  copy() {const c = Object.assign(Object.create(Channel.prototype), this); c.sequences = [...this.sequences]; c.at = [...this.at]; c.echo = [...this.echo]; return c;}
+  copy() {const c = Object.assign(Object.create(Channel.prototype), this); c.sequences = [...this.sequences]; c.at = [...this.at]; c.echo = [...this.echo]; c.psg = {...this.psg}; if (this.fm) c.fm = this.fm.copy(); return c;}
   key() {
     const waves = this.m.newVibrato;
     return [this.note, this.period, +this.gate, +this.released, this.volume, this.instVolume, this.duty, this.fine, this.effect, this.speed, this.target, this.effect === ARPEGGIO && this.param ? this.param + ':' + this.arpStep : 0,
       this.vibSpeed, this.vibDepth, this.vibDepth || !waves ? this.vibPhase : 0, this.tremSpeed, this.tremDepth, this.tremDepth || !waves ? this.tremPhase : 0,
-      this.slide, this.slideTarget, this.cut, this.release, this.transpose, this.delay, Math.max(0, this.volumeDelay), this.harmonic, this.sweep, this.sweep && this.swept, this.sweep && this.sweepWait, this.at].join();
+      this.slide, this.slideTarget, this.cut, this.release, this.transpose, this.delay, Math.max(0, this.volumeDelay), this.harmonic, this.sweep, this.sweep && this.swept, this.sweep && this.sweepWait, this.at,
+      this.kind === 'S5B' ? Object.values(this.duty & ENVELOPE ? this.psg : {...this.psg, at: 0}) + '/' + this.follows : this.fm ? [this.octave, this.before, this.command, this.fm.key()] : ''].join();
   }
   get instrument() {return this.m.instruments.get(this.inst);}
-  get limit() {return this.kind === 'VRC6' || this.kind === 'SAW' ? 4095 : 2047;}
+  get limit() {return {VRC6: 4095, SAW: 4095, S5B: 4095, N163: 65535}[this.kind] ?? 2047;}
+  // Linear pitch (0CC and Dn) counts in 1/32 semitones, upwards on every chip, and looks the period up at the end.
+  get linear() {return Boolean(this.m.linear) && this.kind !== 'NOISE';}
   of(note) {
     if (this.kind === 'NOISE') return note | 0x100;
-    return Math.round(this.m.cpu / ((this.kind === 'SAW' ? 14 : 16) * 440 * 2 ** ((clamp(note, 0, 95) - 45) / 12)) - 1);
+    if (this.fm) return this.tone(note);
+    note = clamp(note, 0, 95);
+    return this.linear ? note * 32 : this.table[note];
   }
-  set(period) {this.period = this.kind === 'NOISE' ? period : clamp(period, 0, this.limit);}
+  inside(period) {return this.kind === 'NOISE' ? period : clamp(period, 0, this.linear ? 95 * 32 : this.limit);}
+  set(period) {this.period = this.inside(period);}
+  // What a pitch in 1/32 semitones is on the chip.
+  lookUp(pitch) {
+    const at = clamp(pitch, 0, 95 * 32), note = at >> 5, part = at & 31, {table} = this, to = note < 95 ? Math.abs(table[note + 1] - table[note]) : 0;
+    const by = to * part >> 5 || +(part > 0);
+    return table[note] + (RISING[this.kind] ? by : -by);
+  }
   // 3xx, Qxy and Rxy aim at the note that sounds now. On a row without a note this pulls the pitch back to it.
   aim() {
     const {effect, param} = this, noise = this.kind === 'NOISE';
@@ -154,6 +291,8 @@ export class Channel {                                               // exported
     else if (effect === SLIDE_UP || effect === SLIDE_DOWN) {
       this.note += effect === SLIDE_UP ? param & 15 : -(param & 15); this.speed = ((param & 0xF0) >> 3) + 1; this.target = noise ? this.note : this.of(this.note);
     }
+    if (this.kind === 'N163' && !this.linear) this.speed *= 4;
+    if (this.fm) this.sameOctave();
   }
   row(cell) {
     if (this.delay) {this.delay = 0; this.play(this.delayed);}         // a new row overtakes a waiting note
@@ -162,13 +301,20 @@ export class Channel {                                               // exported
   }
   effectOf(e, p) {
     if (e === PORTA) {this.param = p; this.effect = PORTA; this.aim(); if (!p) this.target = 0;}
-    else if (e === UP || e === DOWN) {this.speed = this.param = p; this.effect = e;}
+    else if (e === UP || e === DOWN) {this.speed = this.param = p; this.effect = e; if (this.kind === 'N163' && !this.linear) this.speed *= 4;}
     else if (e === ARPEGGIO) {this.param = p; this.effect = ARPEGGIO;}  // 000 leaves the pitch where the arpeggio was
     else if (e === SLIDE_UP || e === SLIDE_DOWN) {this.param = p; this.effect = e; this.aim();}
     else if (e === VIBRATO) {this.vibSpeed = p >> 4; this.vibDepth = p & 15; if (!p) this.vibPhase = this.m.newVibrato ? 0 : 48;}
     else if (e === TREMOLO) {this.tremSpeed = p >> 4; this.tremDepth = p & 15; if (!p) this.tremPhase = 0;}
     else if (e === PITCH) this.fine = p;
-    else if (e === DUTY) this.defaultDuty = this.duty = p;
+    else if (this.fm && e === DUTY) this.nextDuty = p;
+    else if (this.fm && e === FM_PORT) this.port = p & 7;
+    else if (this.fm && e === FM_WRITE) this.fm.own[this.port] = p;
+    else if (e === DUTY) this.defaultDuty = this.duty = this.kind === 'S5B' ? (p & 1 ? SQUARE : 0) | (p & 2 ? NOISY : 0) | (p & 4 ? ENVELOPE : 0) : p;
+    else if (this.kind === 'S5B' && e === S5B_NOISE) this.psg.usual = this.psg.noise = p & 31;
+    else if (this.kind === 'S5B' && e === ENV_HIGH) this.psg.high = p;
+    else if (this.kind === 'S5B' && e === ENV_LOW) this.psg.low = p;
+    else if (this.kind === 'S5B' && e === ENV_SHAPE) {this.psg.shape = p & 15; this.psg.at = 0; this.follows = p >> 4;}
     else if (e === VOLUME_SLIDE) {this.slide = p; this.slideTarget = -1; if (!p) this.defaultVolume = this.volume;}
     else if (e === VOLUME_TARGET) {this.slide = p >> 4; this.slideTarget = p ? (p & 15) << 3 : -1; if (!p) this.defaultVolume = this.volume;}
     else if (e === CUT) {if (p < 128) this.cut = p + 1;}
@@ -212,6 +358,7 @@ export class Channel {                                               // exported
     if (trigger && this.inst === EMPTY) this.inst = 0;                 // no instrument yet: FamiTracker takes the selected one
     if (note === NOTE_OFF) {this.released = false; this.off();}
     else if (note === RELEASE) this.letGo();
+    else if (note && this.fm) this.strike(octave * 12 + note - 1);
     else if (note) {
       this.note = octave * 12 + note - 1; let period = this.of(this.note);
       const glide = this.effect === PORTA && this.speed;
@@ -221,12 +368,19 @@ export class Channel {                                               // exported
         if (glide) {this.period ||= period; this.target = period;} else this.period = period;
       }
       this.gate = true; this.released = false; this.duty = this.defaultDuty;
+      if (this.kind === 'S5B') {this.psg.at = 0; if (this.defaultDuty & NOISY) this.psg.noise = this.psg.usual;}
     }
+    if (this.fm && trigger === false && starts(note) && this.command === STRUCK) this.command = ON;
     if (trigger && (this.effect === SLIDE_UP || this.effect === SLIDE_DOWN)) this.aim();
     if (trigger || !note && this.sweeping) this.sweep = this.sweeping;  // it goes on until a note without one
     const instrument = this.instrument;
     if (!instrument || !trigger && this.inst === before) return;
     this.chip = instrument.chip;
+    if (this.fm) {if (instrument.patch) this.newPatch = instrument.patch; return;}
+    if (this.kind === 'N163') {
+      if (instrument.waves) this.waves = instrument.waves;
+      if (this.inst !== before && (note || !cell.fx.some(([e]) => e === DUTY))) this.defaultDuty = 0;
+    }
     if (this.inst !== before) for (let k = 0; k < 5; k++) {
       const s = instrument.sequences[k] ?? null;
       if (s !== this.sequences[k]) {this.sequences[k] = s; this.at[k] = s?.items.length ? 0 : -1;}
@@ -237,8 +391,14 @@ export class Channel {                                               // exported
       this.wide = this.sequences[VOL]?.setting === 1;
     }
   }
-  off() {this.gate = false; this.period = this.target = 0;}
+  off() {
+    this.gate = false;
+    if (this.fm) {this.command = HALTED; return;}
+    this.period = this.target = 0;
+    if (this.kind === 'S5B') {this.duty = SQUARE; this.note = 0;} else if (this.kind === 'N163') this.note = 0;
+  }
   letGo() {
+    if (this.fm) {this.command = LET_GO; return;}
     if (this.released) return;
     this.released = true; this.sequences.forEach((s, k) => {if (s && this.at[k] >= 0 && s.release >= 0) this.at[k] = s.release;});
   }
@@ -260,8 +420,7 @@ export class Channel {                                               // exported
         this.set(this.of(this.note + [0, this.param >> 4, this.param & 15][this.arpStep]));
         this.arpStep = this.arpStep === 1 && !(this.param & 15) ? 0 : (this.arpStep + 1) % 3;
       }
-    } else if (e === UP) this.set(this.period - this.speed);
-    else if (e === DOWN) this.set(this.period + this.speed);
+    } else if (e === UP || e === DOWN) {const rising = Boolean(this.m.linear || RISING[this.kind]); this.set(this.period + (e === UP === rising ? this.speed : -this.speed));}
     else if (e && this.speed && this.target && this.period !== this.target) {
       const down = this.period > this.target; this.set(this.period + (down ? -this.speed : this.speed));
       if (down ? this.period <= this.target : this.period >= this.target) {this.set(this.target); if (e !== PORTA) this.effect = this.speed = this.target = 0;}
@@ -306,7 +465,10 @@ export class Channel {                                               // exported
     else if (k === HIP) this.set(this.period + (v << 4));
     else {
       const {chip} = this;                                             // instruments made for another chip
-      this.duty = this.kind === 'VRC6' && chip === '2A03' ? [1, 3, 7, 3][v & 3] : (this.kind === '2A03' || this.kind === 'MMC5') && chip === 'VRC6' ? [0, 0, 1, 1, 1, 1, 2, 2][v & 7] : v;
+      if (this.kind === 'S5B') {this.duty = ['2A03', 'VRC6', 'N163'].includes(chip) ? SQUARE : v & 0xE0; if (v & NOISY) this.psg.noise = v & 31;}
+      else if (this.kind === 'N163') this.duty = ['2A03', 'VRC6', 'S5B'].includes(chip) ? 255 : v;
+      else if (chip === 'S5B' && ['2A03', 'MMC5', 'VRC6'].includes(this.kind)) this.duty = this.kind === 'VRC6' ? 7 : 2;
+      else this.duty = this.kind === 'VRC6' && chip === '2A03' ? [1, 3, 7, 3][v & 3] : (this.kind === '2A03' || this.kind === 'MMC5') && chip === 'VRC6' ? [0, 0, 1, 1, 1, 1, 2, 2][v & 7] : v;
     }
     i++;
     if (i === s.release + 1 || i >= size) {
@@ -329,22 +491,72 @@ export class Channel {                                               // exported
     value = clamp(Math.trunc(value) - (this.wave(this.tremPhase >> 1, this.tremDepth) >> 1), 0, max);
     return value || +(this.instVolume > 0 && this.volume > 0);
   }
-  // [period, duty, level]: level 0-15, for the saw the step of its accumulator, 0-63.
+  // [period, duty, level]: level 0-15, for the saw the step of its accumulator, 0-63. N163 gives the number of the wave as its duty.
   out() {
     const {kind} = this, volume = this.volume >> 3; let level = 0;
+    if (this.fm) return this.sing(volume);
     if (this.gate) {
       if (kind === 'TRI') level = this.instVolume > 0 && this.volume > 0 ? 15 : 0;
+      else if (kind === 'S5B') level = this.level(volume + this.instVolume - 15, 15);
       else if (kind !== 'SAW') level = this.level(this.instVolume * volume / 15, 15);
       else if (this.wide) level = this.level(((this.instVolume + 1) * (volume + 1) - 1) / 16, 63);
       else level = (this.level(this.instVolume * volume / 15, 63) << 1 | (this.duty & 1) << 5) & 63;
     }
-    let period = this.period - this.vibrato() + 0x80 - this.fine;
+    const bent = this.vibrato() + this.fine - 0x80;
+    if (kind === 'NOISE') return [(this.harmonic ? Math.floor((this.period - bent >>> 0) / this.harmonic) | 0 : this.limit) & 15 ^ 15, this.duty & 1, level];
+    let period = this.linear ? this.lookUp(this.period + bent) : kind === 'N163' ? this.period + bent * 16 : this.period - bent;
+    if (kind === 'N163') return [clamp(period * this.harmonic, 0, 65535), this.duty & 255, level];
     period = this.harmonic ? Math.floor((period >>> 0) / this.harmonic) | 0 : this.limit;      // divided without a sign: past the top it falls to the bottom
-    if (kind === 'NOISE') return [period & 15 ^ 15, this.duty & 1, level];
-    return [clamp(period, 0, this.limit), this.duty, level];
+    period = clamp(period, 0, this.limit);
+    if (kind === 'S5B') {
+      const {psg, follows} = this;
+      if (this.gate && follows && this.duty & ENVELOPE) {              // the envelope follows the note
+        const by = follows > 8 ? (period >> follows - 9) + 1 >> 1 : period << 8 - follows;
+        psg.low = by & 255; psg.high = by >> 8 & 255;
+      }
+      if (psg.at < 1e6) psg.at++;
+    }
+    return [period, this.duty, level];
+  }
+  // ---- VRC7: an octave and a number within it, and a key that is pressed and let go ----
+  tone(note) {
+    if (this.command !== STRUCK && this.command !== HALTED) this.command = ON;
+    this.octave = Math.trunc(note / 12);
+    return this.linear ? note * 32 : this.table[(note % 12 + 12) % 12] << 2;
+  }
+  // A slide between octaves counts in the higher one.
+  sameOctave() {
+    if (this.linear) return;
+    if (this.before === -1) {this.before = this.octave; return;}
+    const by = this.octave - this.before;
+    if (by > 0) {this.period >>= by; this.before = this.octave;} else if (by < 0) {this.target >>= -by; this.octave = this.before;}
+  }
+  strike(note) {
+    const period = this.tone(note), glide = this.speed > 0 && this.effect === PORTA;
+    if (glide && this.gate) {if (!this.period) {this.period = period; this.before = this.octave;} this.target = period;} else {this.period = period; this.target = 0; this.before = this.octave;}
+    this.gate = true; this.note = note; this.sameOctave();
+    this.duty = this.defaultDuty; this.released = false;
+    if (glide && this.command !== HALTED && this.command !== LET_GO) this.sameOctave(); else this.command = STRUCK;
+  }
+  sing(volume) {
+    const {fm} = this, bent = this.vibrato() + this.fine - 0x80;
+    if (this.newPatch) {this.duty = this.newPatch.number; if (!this.duty) fm.own = [...this.newPatch.own]; this.newPatch = null;}
+    if (this.nextDuty !== null) {this.duty = this.nextDuty; this.nextDuty = null;}
+    let period = this.inside(this.period + (this.linear ? bent : bent << 2)), {octave} = this;
+    if (this.linear) {
+      const at = period, note = (at >> 5) % 12, part = at & 31, base = this.table[note] << 2, to = (note < 11 ? this.table[note + 1] << 2 : this.table[0] << 3) - base;
+      let by = to * part >> 5; if (part && by < 4) by = 4;
+      period = base + by; octave = Math.trunc((this.period + bent >> 5) / 12);
+    }
+    const number = clamp(period, 0, 2047) >> 2, level = clamp(volume - (this.wave(this.tremPhase >> 1, this.tremDepth) >> 1), 0, 15);
+    if (!this.gate) this.command = HALTED;
+    const {command} = this;
+    if (command === HALTED) fm.set(fm.patch, number, octave & 7, fm.volume); else fm.set(this.duty & 15, number, octave & 7, level);
+    if (command === STRUCK) {fm.press(true); this.command = ON;} else if (command === ON) fm.press(false); else fm.release(command === LET_GO);
+    fm.run(Math.round(3579545 / 72 / this.m.rate));
+    return [number | (octave & 7) << 9, fm.patch, fm.volume, fm.sound()];
   }
 }
-
 // ---- The order: frames as they play, up to the loop ----
 function playOrder(m, song) {
   const order = [], seen = new Map(); let frame = 0, start = 0;
@@ -398,8 +610,77 @@ function sawPulse(step) {
 // Zxx on the sample channel is known as the volume control of the triangle: the higher that level stands, the less is left for
 // triangle and noise. 7F makes them 7 dB quieter.
 const under = Array.from({length: 128}, (_, d) => (rest(15, 0, d) - rest(0, 0, d)) / rest(15, 0, 0));
+// The pulse closest to any other wave, given as one period: [how many times as high, duty, height for a wave of height 1].
+const wavePulses = new Map();
+function wavePulse(name, draw, only = 0) {
+  const id = name + '|' + only; if (wavePulses.has(id)) return wavePulses.get(id);
+  const wave = draw(), n = wave.length, most = Math.min(32, n >> 1), sum = f => {let total = 0; for (let i = 1; i <= most; i++) total += f(i); return total;};
+  const partials = new Float64Array(most + 1);
+  for (let i = 1; i <= most; i++) {
+    let re = 0, im = 0; for (let k = 0; k < n; k++) {const w = TAU * (i * k % n) / n; re += wave[k] * Math.cos(w); im += wave[k] * Math.sin(w);}
+    partials[i] = Math.hypot(re, im) * 2 / n * (n < 256 ? Math.abs(Math.sin(Math.PI * i / n) / (Math.PI * i / n)) : 1);       // samples that stay until the next one
+  }
+  // The ear hears low partials less, and forgives missing high ones.
+  const heard = i => Math.min(1, (i + 1) / 4), all = sum(i => (partials[i] * heard(i)) ** 2), found = [];
+  for (let times = only || 1; times <= (only || 8); times++) for (let d = 16; d < 129; d += times === (only || 1) ? 2 : 6) {
+    const pulse = i => i % times ? 0 : 2 / Math.PI / (i / times) * Math.abs(Math.sin(Math.PI * i / times * d / 255));
+    const height = sum(i => partials[i] * pulse(i)) / sum(i => pulse(i) ** 2), error = sum(i => (partials[i] - pulse(i) * height) ** 2 * i ** .5);
+    found.push([error * (times === 1 ? 1 : 1.6), times, d, Math.sqrt(all / sum(i => (pulse(i) * heard(i)) ** 2))]);
+  }
+  const best = all > 1e-12 ? found.reduce((a, b) => b[0] < a[0] ? b : a).slice(1) : [only || 1, 128, 0];
+  wavePulses.set(id, best); return best;
+}
+// How loud the other chips are next to the 2A03, from FamiTracker's mixer. The VRC7 is not turned down when there are more chips.
+const DB = 20 / Math.LN10, PSG_LEVELS = [0, 1, 2, 3, 5, 7, 11, 15, 22, 31, 45, 63, 90, 127, 180, 255], PSG_STEPS = [0, 1, 1, 2, 2, 3, 3, 4, 5, 6, 7, 9, 11, 13, 15, 18, 22, 26, 31, 37, 45, 53, 63, 76, 90, 106, 127, 151, 180, 214, 255, 255], PSG_UNIT = .001127;
+const waveUnit = n => (n > 1 ? 1.5 + (n - 1) / 1.5 : 1.3) * .000863 / n;
+const quieter = {VRC6: .8, SAW: 1, VRC7: .64, MMC5: .83, N163: .7, S5B: .5};
+const FM_UNIT = m => 2047 / 32768 * 3.738 / Object.entries(quieter).reduce((all, [kind, by]) => m.channels.some(c => KINDS[c] === kind) ? all * by : all, 1);
+const CHIP_LEVEL = {'2A03': 'apu1', TRI: 'apu2', NOISE: 'apu2', DPCM: 'apu2', VRC6: 'vrc6', SAW: 'vrc6', MMC5: 'mmc5', N163: 'n163', VRC7: 'vrc7', S5B: 's5b'};
+const gain = (m, kind) => Math.exp((m.levels?.[CHIP_LEVEL[kind]] ?? 0) / DB);
+const pitchHz = hz => clamp(even(48 * 256 * Math.log2(hz / 32.7032)), -128 * 256, 382 * 256);
+const noiseAt = hz => [clamp(even(254 * Math.log(hz / 16) / Math.log(NOISE_TOP / 16)), 0, 254), Math.min(1, Math.sqrt(NOISE_TOP / hz) * 1.05)];
+function pwm(m, kind, out, ch) {
+  const sound = kind === 'S5B' ? psgSound(m, out, ch.psg) : kind === 'N163' ? waveSound(m, out, ch.waves) : kind === 'VRC7' ? fmSound(m, out) : chipSound(m, kind, out, ch.dac);
+  sound[2] *= gain(m, kind); return sound;
+}
+const octaves = new Map();
+// 2 for a wave that is the same one twice, and so on.
+const repeats = wave => [8, 4, 2].find(n => wave.length % n === 0 && wave.every((x, i) => x === wave[i % (wave.length / n)])) ?? 1;
+function waveSound(m, [period, number, level], waves) {
+  const wave = waves?.[Math.min(number, waves.length - 1)];
+  if (!level || !wave || !period) return [0, 128, 0, null];
+  // All waves of an instrument count from the same octave, so that changing them does not jump. One that truly repeats is higher.
+  if (!octaves.has(waves)) {const all = waves.map(w => wavePulse('n' + w, () => w)[0]), often = n => all.filter(x => x === n).length; octaves.set(waves, all.reduce((a, b) => often(b) > often(a) ? b : a));}
+  const [times, duty, height] = wavePulse('n' + wave, () => wave, repeats(wave) > 1 ? 0 : octaves.get(waves));
+  return [pitchHz(m.cpu * period / (15 * 16384 * wave.length * m.n163) * times), duty, height * level * waveUnit(m.n163), null];
+}
+function fmSound(m, [, , , sound]) {
+  if (!sound.loud) return [0, 128, 0, null];
+  const [times, duty, height] = wavePulse('f' + sound.id, sound.draw, sound.times);
+  return [pitchHz(Math.max(8, sound.hz) * times), duty, height * sound.loud * (m.fmUnit ??= FM_UNIT(m)), null];
+}
+// The 5B: a square, noise, or both at once, at a level of its own or that of the envelope, which may be so fast that it is the sound.
+function psgSound(m, [period, duty, level], psg) {
+  const square = duty & SQUARE, noisy = duty & NOISY, tick = m.cpu / 16; let height = PSG_LEVELS[level] * PSG_UNIT, pitch = pitchHz(tick / 2 / Math.max(1, period)), width = 128;
+  if (duty & ENVELOPE && level >= 0) {
+    const {shape} = psg, step = tick / Math.max(1, psg.high << 8 | psg.low), repeats = shape & 8 && !(shape & 1), up = Boolean(shape & 4), turns = repeats && shape & 2, cycle = turns ? 64 : 32;
+    const at = k => {const i = k % 32, back = turns && k % 64 > 31; return PSG_STEPS[up !== back ? i : 31 - i];};
+    if (repeats && step / cycle > 20) {
+      const [times, d, h] = wavePulse('e' + shape, () => Array.from({length: cycle}, (_, k) => at(k)));
+      if (!noisy) return [pitchHz(step / cycle * times), d, h * PSG_UNIT, null];
+      height = PSG_STEPS[28] * PSG_UNIT;
+    } else {
+      const k = Math.floor((psg.at - .5) * step / m.rate);
+      height = PSG_UNIT * (repeats || k < 32 ? at(k) : shape === 11 || shape === 13 ? 255 : 0);
+    }
+  }
+  if (!square && !noisy) return [0, 128, 0, null];
+  if (!noisy) return [pitch, width, height, null];
+  const [value, less] = noiseAt(tick / 2 / Math.max(1, psg.noise ^ 31));
+  return square ? [pitch, width, height * less, value] : [0, 255, height * less, value];
+}
 // [pitch * 256 + fine as one number, duty, height, noise value or null]
-function pwm(m, kind, [period, duty, level], dac = 0) {
+function chipSound(m, kind, [period, duty, level], dac = 0) {
   if (kind === 'NOISE') {
     const rate = m.cpu / (m.pal ? NOISE_PAL : NOISE_PERIOD)[period];
     // The LFSR here runs at 32 kHz at most. Faster noise spreads above hearing, so it gets quieter.
@@ -412,7 +693,6 @@ function pwm(m, kind, [period, duty, level], dac = 0) {
 }
 
 // ---- Samples ----
-const TAU = Math.PI * 2;
 const DPCM_RATES = [428, 380, 340, 320, 286, 254, 226, 214, 190, 160, 142, 128, 106, 84, 72, 54];
 const DPCM_PAL = [398, 354, 316, 298, 276, 236, 210, 198, 176, 148, 132, 118, 98, 78, 66, 50];
 const noiseValue = hz => clamp(even(254 * Math.log(hz / 16) / Math.log(NOISE_TOP / 16)), 0, 254);
@@ -452,7 +732,7 @@ function sampleSteps(m, {bits}, setting, first) {
   const whole = ticks.reduce((sum, t) => sum + t.pure * t.power, 0) / ticks.reduce((sum, t) => sum + t.power, 1e-9);
   for (const {power, f, pure, rough} of ticks) {
     // A square whose first harmonic is as strong as the sample, or noise with the same power.
-    const rms = Math.sqrt(power), tone = (pure + 2 * whole) / 3 > .42, volume = Math.min(255, even(255 * rms * (tone ? 2.2 : 2) / FULL));
+    const rms = Math.sqrt(power), tone = (pure + 2 * whole) / 3 > .42, volume = Math.min(255, even(255 * rms * (tone ? 2.2 : 2) / (m.full ?? FULL) * gain(m, 'DPCM')));
     if (rms < .004 || volume < 2) {steps.push([0, 0, 0, 0, null, false]); continue;}
     if (!tone) {steps.push([0, 255, volume, 0, noiseValue(clamp(rough * 2, 16, NOISE_TOP)), false]); continue;}
     const pitch = clamp(even(48 * 256 * Math.log2(f / 32.7032)), 0, 255 * 256), at = Math.floor((pitch + 128) / 256);
@@ -482,7 +762,7 @@ class Samples {
   event(cell, voice, bank) {
     if (cell.note > 12) {if (cell.note === NOTE_OFF) {this.playing = null; this.still = 0;} if (!voice.sounding) return null; voice.sounding = false; return {base: 0, macro: 0, note: true};}
     const found = cell.note > 0 && this.find(cell); if (!found) return null;
-    const {sample, setting} = found, first = dacOf(cell) ?? (found.first < 128 ? found.first : this.level), id = [sample.name, setting, first].join('/');
+    const rate = cell.fx.findLast(([e]) => e === DPCM_RATE)?.[1], {sample} = found, setting = rate === undefined ? found.setting : found.setting & 240 | rate & 15, first = dacOf(cell) ?? (found.first < 128 ? found.first : this.level), id = [sample.name, setting, first].join('/');
     if (!this.made.has(id)) {const steps = sampleSteps(this.m, sample, setting, first); this.made.set(id, bank.add(steps, setting & 128 ? 0 : steps.length - 1, (sample.name.replace(/\.dmc$/i, '') || 'Sample') + ' · sample'));}
     this.playing = {wave: sampleWave(sample.bits, first), tick: sampleRate(this.m, setting) / this.m.rate, loop: setting & 128}; this.ticks = 0;
     const result = {base: Math.min(255, (cell.octave * 12 + cell.note - 1) * 4), macro: this.made.get(id), note: true};
@@ -519,45 +799,51 @@ function label(name, kind, out, loop) {
   if (out[0][2] > Math.max(1, out[loop][2])) text += ' fade';
   return text;
 }
-function makeEvent(m, ch, cell, voice, bank, force = false) {
+function makeEvent(m, ch, cell, voice, bank, force = false, reach = 0) {
   const {kind} = ch, trigger = starts(cell.note), state = ch.copy(), seen = new Map(), steps = [];
-  let key, halves = false;
-  while (!seen.has(key = state.key()) && steps.length < 256) {
-    seen.set(key, steps.length); const out = [...pwm(m, kind, state.tick(), ch.dac), state.fixed];
+  // A long note that fades by itself gets steps of two or four ticks.
+  let key, halves = false, slow = bank.slow; const long = kind === 'VRC7' && reach > 256 ? Math.min(1024, reach) : 256;
+  while (!seen.has(key = state.key()) && steps.length < long) {
+    seen.set(key, steps.length); const out = [...pwm(m, kind, state.tick(), state), state.fixed];
     if (state.half && !halves && steps.length < 128) {               // from here on two steps per tick
       halves = true; for (const [k, at] of seen) seen.set(k, at * 2);
       steps.splice(0, steps.length, ...steps.flatMap(s => [s, s]));
     }
-    steps.push(out); if (halves) steps.push(state.half ? [...pwm(m, kind, state.half, ch.dac), state.fixed] : out);
+    steps.push(out); if (halves) steps.push(state.half ? [...pwm(m, kind, state.half, state), state.fixed] : out);
   }
-  const loop = seen.get(key) ?? steps.length - 1, waiting = ch.delay ? ch.delayed : null;
+  let loop = seen.get(key) ?? steps.length - 1; const waiting = ch.delay ? ch.delayed : null;
+  for (; steps.length > 256; slow *= 2) {steps.splice(0, steps.length, ...steps.filter((_, i) => i % 2 === 0)); loop = Math.min(steps.length - 1, loop >> 1);}
   let volume = kind === 'NOISE' || kind === 'TRI' ? 15 : ch.volume >> 3;
   if (waiting?.vol < 16) volume = waiting.vol;
   volume ||= 15;
   if (ch.volumeDelay > 0 && !(cell.vol < 16)) volume = Math.max(volume, ch.newVolume >> 3);
+  const full = m.full ?? FULL, most = Math.max(...steps.map(s => s[2])) / full * 15;
+  // The volumes of these chips are decibels, so the volume column gets how loud it is.
+  if (kind === 'S5B' || kind === 'VRC7') volume = clamp(Math.ceil(most - .4), 1, 15);
   // The note as written; a slide or a waiting note is part of the macro.
   const note = waiting && waiting.note > 0 && waiting.note < 13 ? waiting.octave * 12 + waiting.note - 1 : ch.note;
-  let base = kind === 'NOISE' ? 48 : Math.max(0, note * 4 - (kind === 'TRI' ? 48 : 0));
+  const lower = kind === 'TRI' || kind === 'S5B' || kind === 'VRC7' ? 48 : kind === 'N163' ? even(48 * Math.log2((state.waves?.[0].length ?? 16) / 16)) : 0;
+  let base = kind === 'NOISE' ? 48 : Math.max(0, note * 4 - lower);
   while (base > 255) base -= 48;                                       // written an octave lower, the macro sounds higher
   // The volume column stays as written, unless the sound would need more than a full macro volume.
-  volume = Math.min(15, Math.max(volume, Math.ceil(Math.max(...steps.map(s => s[2])) / FULL * 15 - .4)));
+  volume = Math.min(15, Math.max(volume, Math.ceil(most - .4)));
   const out = steps.map(([pitch, duty, height, noise, fixed]) => {
-    const level = Math.min(255, even(255 * height / FULL * 15 / volume));
+    const level = Math.min(255, even(255 * height / full * 15 / volume));
     if (!level) return [0, 0, 0, 0, null, false];                      // silent steps carry no pitch
-    if (noise !== null) return [0, duty, level, 0, noise, false];
+    if (noise !== null && duty === 255) return [0, duty, level, 0, noise, false];
     // Notes that an arpeggio sequence fixes are absolute, so one drum serves every note it is written on.
     let whole = Math.floor((pitch + 128) / 256), fine = pitch - whole * 256;       // -128...+127 is left for fine
     if (fixed && whole < 0) whole = fine = 0;
-    if (fixed && whole <= 255) return [whole, duty, level, fine, null, true];
+    if (fixed && whole <= 255) return [whole, duty, level, fine, noise, true];
     const offset = whole - base;
-    return offset >= -128 && offset <= 127 ? [offset, duty, level, fine, null, false] : [clamp(whole, 0, 255), duty, level, fine, null, true];
+    return offset >= -128 && offset <= 127 ? [offset, duty, level, fine, noise, false] : [clamp(whole, 0, 255), duty, level, fine, noise, true];
   });
   if (!out.some(s => s[2])) {
     if (!voice.sounding && !trigger && !force) return null;
     voice.sounding = false; return {base: trigger ? base : 0, macro: 0, note: trigger || cell.note === NOTE_OFF || cell.note === RELEASE};
   }
   const name = m.instruments.get(waiting?.inst < EMPTY ? waiting.inst : ch.inst)?.name || 'Instrument';
-  const result = {base, macro: bank.add(out, loop, label(name, kind, out, loop), halves ? 1 : bank.slow), note: trigger || force};
+  const result = {base, macro: bank.add(out, loop, label(name, kind, out, loop), halves ? 1 : slow), note: trigger || force};
   if (voice.volume !== volume || cell.vol < 16) voice.volume = result.volume = volume;
   voice.sounding = true; return result;
 }
@@ -645,6 +931,19 @@ function share(patterns, macros, count, most) {
   })};
 }
 
+// These chips can be much louder than a 2A03. The loudest moment of the song decides what a full macro volume stands for.
+function loudest(m, song, order) {
+  let most = 0;
+  m.channels.forEach((id, c) => {
+    const kind = KINDS[id]; if (kind === 'DPCM') return;
+    const ch = new Channel(m, kind); let steady = 0, before = '';
+    for (const {frame, start, end} of order) for (let r = start; r < end; r++) {
+      const cell = cellAt(song, frame, c, r); if (cell) {ch.row(cell); steady = 0;}
+      for (let i = 0; i < 6; i++) {if (steady > 2) break; const key = ch.key(); steady = key === before ? steady + 1 : 0; before = key; most = Math.max(most, pwm(m, kind, ch.tick(), ch)[2]);}
+    }
+  });
+  return most;
+}
 function convert(m, song, most = 256) {
   const {order, loop} = playOrder(m, song), notes = new Set(), used = new Set(order.map(o => o.frame));
   const extra = song.frames.map((_, frame) => frame).filter(frame => !used.has(frame) && m.channels.some((_, c) => song.patterns.get(c + '/' + song.frames[frame][c])?.size));
@@ -657,28 +956,45 @@ function convert(m, song, most = 256) {
     return order.some(({frame}) => [...song.patterns.get(c + '/' + song.frames[frame][c])?.entries() ?? []].sort((a, b) => a[0] - b[0]).some(([, x]) => {if (x.inst < EMPTY) inst = x.inst; return x.note > 0 && x.note < 13 && samples.find(x, inst);}));
   };
   const ids = m.channels.map((_, c) => c).filter(c => heard(c) && (!isSample(c) || (playsSample(c) ? notes.add('DPCM samples became pulses and noise') : !notes.add('DPCM notes without a sample were left out'))));
+  if (ids.length > 16) {                                               // as many as a project can have
+    const written = ids.map(c => order.reduce((n, {frame}) => n + [...song.patterns.get(c + '/' + song.frames[frame][c])?.values() ?? []].filter(x => x.note > 0 && x.note < 13).length, 0));
+    const keep = new Set(ids.map((_, i) => i).sort((a, b) => written[b] - written[a]).slice(0, 16));
+    notes.add('a project has 16 voices, so the ' + (ids.length - 16) + ' channels with the fewest notes were left out'); ids.splice(0, ids.length, ...ids.filter((_, i) => keep.has(i)));
+  }
   if (!ids.length) throw new Error('This song has no notes that can be converted.');
   const channels = ids.map(c => isSample(c) ? samples : Object.assign(new Channel(m, KINDS[m.channels[c]]), {negates: +(m.channels[c] === 0)})), voices = ids.map(() => ({sounding: false}));
   // A song with sweeps runs on two ticks for each of FamiTracker's. Everything else holds its steps for both.
   const sweeps = ids.some(c => KINDS[m.channels[c]] === '2A03' && order.some(({frame}) => [...song.patterns.get(c + '/' + song.frames[frame][c])?.values() ?? []].some(x => x.fx.some(([e, p]) => (e === SWEEP_UP || e === SWEEP_DOWN) && p & 7))));
+  if (m.channels.some(c => ['VRC7', 'N163', 'S5B'].includes(KINDS[c])) || Object.keys(m.levels ?? {}).length) m.full = Math.max(FULL, loudest(m, song, order));
   const parts = sweeps && m.rate <= 960 ? 2 : 1, bank = new Bank(parts);
   bank.add([[0, 0, 0, 0, null, false]], 0, 'Silence');
   // Tempo 0 (0CC and Dn) switches the tempo off: a row is as many ticks as the speed says, and Fxx is always a speed.
   const free = !song.tempo;
   let speed = song.speed, tempo = song.tempo || 2.5 * m.rate, debt = 0;
   // The level that Zxx left. A sample moves it all the time, so after one the usual loudness counts again.
-  const dpcm = m.channels.findIndex(c => KINDS[c] === 'DPCM'), keys = new Samples(m); let dac = 0, ticks = 0;
+  const dpcm = m.channels.findIndex(c => KINDS[c] === 'DPCM'), keys = new Samples(m); let dac = 0, ticks = 0, groove = song.groove === undefined ? null : m.grooves?.get(song.groove) ?? null, beat = 0;
+  // Rows until something happens on a channel again.
+  const untilNext = (frame, c, row, number) => {
+    let rows = 1;
+    for (let k = number; k < order.length && rows < 1024; k++) {
+      const {frame, start, end} = order[k];
+      for (let r = k === number ? row : start; r < end; r++, rows++) {const x = cellAt(song, frame, c, r); if (x && (x.note || x.vol < 16 || x.inst < EMPTY || x.fx.length)) return rows;}
+    }
+    return rows;
+  };
   const patterns = [...order, ...extra.map(frame => ({frame, start: 0, end: song.rows, extra: true}))].map(({frame, start, end, extra}, number) => {
     const rows = [], frames = [], speeds = [], hex = frame.toString(16).toUpperCase().padStart(2, '0');
     for (const v of voices) v.volume = undefined;                      // every pattern states its volumes
     for (let r = start; r < end; r++) {
       const cells = m.channels.map((_, c) => cellAt(song, frame, c, r));
       for (const cell of cells) for (const [e, p] of cell?.fx ?? []) {
-        if (e === SPEED && p) {if (free || p < m.split) speed = p; else {tempo = p; debt = 0;}}
+        if (e === SPEED && p) {if (free || p < m.split) {speed = p; groove = null;} else {tempo = p; debt = 0;}}
+        else if (e === GROOVE && m.grooves.has(p & 31)) {groove = m.grooves.get(p & 31); beat = 0;}
         else if (LETTERS[e]) notes.add('the effect ' + LETTERS[e] + ' was ignored');
-        else if (e > DELAYED_VOLUME && ![NOTE_RELEASE, TRANSPOSE, HARMONIC, VOLUME_TARGET].includes(e)) notes.add('an effect of a newer FamiTracker was ignored');
+        else if (e > DELAYED_VOLUME && !KNOWN.has(e)) notes.add('an effect of a newer FamiTracker was ignored');
         else if (DPCM_ONLY.has(e)) notes.add('DPCM effects were ignored');
       }
+      if (groove) speed = groove[beat++ % groove.length];
       // speed * 2.5 * rate / tempo ticks per row, with the remainder carried on
       const ideal = speed * 2.5 * m.rate, length = Math.max(1, Math.ceil((ideal - debt) / tempo)); debt += length * tempo - ideal;
       if ((ticks += length) > 1e6) throw new Error('This song is hours long, which is too much for a project.');
@@ -693,7 +1009,7 @@ function convert(m, song, most = 256) {
         if (!filled && !quieter && !known) return null;
         if (filled) channels[v].row(cell);
         if (channels[v] === samples) return filled ? samples.event(cell, voices[v], bank) : null;
-        return makeEvent(m, channels[v], filled ? cell : {note: 0, inst: EMPTY, vol: 16, fx: []}, voices[v], bank, known && !filled);
+        return makeEvent(m, channels[v], filled ? cell : {note: 0, inst: EMPTY, vol: 16, fx: []}, voices[v], bank, known && !filled, kind === 'VRC7' ? length * untilNext(frame, c, r + 1, number) : 0);
       }));
       for (const ch of channels) for (let i = 0; i < length; i++) ch.tick();
     }

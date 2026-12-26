@@ -8,13 +8,14 @@ const famiTrackerProject=(...args)=>{const {project,notes}=convert(...args);asse
 const int=n=>[n&255,n>>8&255,n>>16&255,n>>24&255], ascii=s=>[...s].map(c=>c.charCodeAt(0)), pad=(s,n)=>[...ascii(s),...Array(n-s.length).fill(0)];
 const block=(name,version,data)=>[...pad(name,16),...int(version),...int(data.length),...data];
 // songs: [{name, speed, tempo, rows, frames, patterns: {'channel/index': {row: [note, octave, instrument, volume, ...[effect, parameter]]}}}], one effect column
-function module({songs,chips=0,channels=[0,1,2,3,4],sequences=[],instruments=[['Lead',{}]],samples=[],n163=null,params=6,pal=0,rate=0}){
+function module({songs,chips=0,channels=[0,1,2,3,4],sequences=[],instruments=[['Lead',{}]],samples=[],n163=null,waves=1,extra=null,json=null,grooves=null,old=false,params=6,pal=0,rate=0}){
   const list=sequences.map(([kind,items,{loop=-1,release=-1,setting=0}={}],i)=>({kind,items,loop,release,setting,i}));
   return new Uint8Array([...ascii('FamiTracker Module'),...int(0x440),
-    ...block('PARAMS',params,[chips,...int(channels.length),...int(pal),...int(rate),...int(1),...int(4),...int(16),...int(32)]),
+    ...block('PARAMS',params,[chips,...int(channels.length),...int(pal),...int(rate),...(params<3?[]:int(1)),...(params<4?[]:[...int(4),...int(16)]),...(params>4&&chips&16?int(waves):[]),...(params<6?[]:int(32))]),
+    ...(extra?block('PARAMS_EXTRA',2,[...int(extra[0]),extra[1]&255,extra[2]&255]):[]),...(json?block('JSON',1,[...ascii(JSON.stringify(json)),0]):[]),...(grooves?block('GROOVES',1,grooves):[]),
     ...block('INFO',1,[...pad('Test tune',32),...pad('Nobody',32),...pad('',32)]),
     ...block('HEADER',3,[songs.length-1,...songs.flatMap(s=>[...ascii(s.name??'New song'),0]),...channels.flatMap(id=>[id,...songs.map(()=>0)])]),
-    ...block('INSTRUMENTS',6,[...int(instruments.length),...instruments.flatMap(([name,use],i)=>[...int(i),...(use.raw??[1,...int(5),...[0,1,2,3,4].flatMap(k=>use[k]===undefined?[0,0]:[1,use[k]]),...Array.from({length:96},(_,k)=>use.keys?.[k]??[0,0,0]).flat()]),...int(name.length),...ascii(name)])]),
+    ...block('INSTRUMENTS',old?2:6,[...int(instruments.length),...instruments.flatMap(([name,use],i)=>[...int(i),...(use.raw??[1,...int(5),...[0,1,2,3,4].flatMap(k=>use[k]===undefined?[0,0]:[1,use[k]]),...Array.from({length:96},(_,k)=>use.keys?.[k]??(old?[0,0]:[0,0,0])).flat()]),...int(name.length),...ascii(name)])]),
     ...block('SEQUENCES',6,[...int(list.length),...list.flatMap(s=>[...int(s.i),...int(s.kind),s.items.length,...int(s.loop),...s.items.map(n=>n&255)]),...list.flatMap(s=>[...int(s.release),...int(s.setting)])]),
     ...(n163?block('SEQUENCES_N163',1,n163):[]),
     ...block('FRAMES',3,songs.flatMap(s=>[...int(s.frames.length),...int(s.speed??6),...int(s.tempo??150),...int(s.rows??16),...s.frames.flat()])),
@@ -95,6 +96,30 @@ const seqs=on=>[...int(5),...[0,1,2,3,4].flatMap(k=>on===k?[1,0]:[0,0])],foreign
 const kept=readFamiTracker(foreign);assert.deepEqual([...kept.instruments.values()].map(i=>i.chip+' '+i.name),['2A03 Lead','VRC7 FM','N163 Wave','FDS Disk','2A03 Last']);
 const wave=play(foreign);[45,57,45,57].forEach((n,i)=>near(wave.out[48+i][0],chip(n)));near(wave.out[72][0],chip(45));
 
+// Files of FamiTracker 0.3.6: older blocks, and a split of 21 between speed and tempo.
+const aged=play(module({...one({'0/0':{0:A3,8:[0,0,64,16,[1,25]]}}),old:true,params:4}));near(aged.out[0][0],chip(45));assert.equal(aged.project.patterns[0].frames[12],36);
+// 0CC and Dn: slides that count semitones, a tuning, and grooves.
+const linear=play(module({...one({'0/0':{0:fx(16,8),2:[0,0,64,16,[16,0]],4:[1,2,0,15,[17,8]]}}),extra:[1,0,0]}));near(linear.out[11][0],chip(45+12*8/32),6);near(linear.out[24+11][0],chip(24-12*8/32),6);
+const tuned=play(module({...one({'0/0':{0:A3}}),extra:[0,1,33]}));near(tuned.out[0][0],440*2**(1.33/12),5);
+const swing=play(module({...one({'0/0':{0:A3,8:[0,0,64,16,[34,1]]}},{speed:0}),grooves:[2,0,2,7,5,1,3,4,4,2,1,1]}));assert.deepEqual(swing.project.patterns[0].frames,[7,5,7,5,7,5,7,5,4,4,2,4,4,2,4,4]);
+
+// The other chips. The numbers of the channels in the file are not to be trusted.
+const all={'0/0':{0:A3},'5/0':{0:A3}}, frame=n=>({frames:[Array(n).fill(0)]});
+const sunsoft=play(module({...one({...all,'6/0':{0:fx(18,3)},'7/0':{0:[10,3,0,12,[18,2]],2:[0,0,64,16,[39,31]]}},frame(8)),chips:32,channels:[0,1,2,3,4,5,6,7]})),of=(song,name,tick)=>song.out[tick][song.project.mixer.findIndex(v=>v.name===name)];
+near(of(sunsoft,'5B square 1',0),220);assert.equal(of(sunsoft,'5B square 1',0).duty,128);near(of(sunsoft,'5B square 2',0),220);assert(of(sunsoft,'5B square 2',0).noiseFreq>0&&of(sunsoft,'5B square 2',0).duty===128);
+assert.equal(of(sunsoft,'5B square 3',0).duty,255);assert(of(sunsoft,'5B square 3',20).noiseFreq>of(sunsoft,'5B square 3',0).noiseFreq);
+assert(of(sunsoft,'5B square 1',0).volume>of(sunsoft,'Pulse 1',0).volume);
+// An envelope that repeats 100 times a second is a sound of its own; one that does not repeat fades.
+const buzz=play(module({...one({'5/0':{0:fx(18,4),1:[0,0,64,16,[32,35]],2:[0,0,64,16,[30,8]],8:[0,0,64,16,[18,5]],9:[0,0,64,16,[31,2]],10:[0,0,64,16,[30,1]]}},frame(8)),chips:32,channels:[0,1,2,3,4,5,6,7]}));near(buzz.out[14][0],1789773/16/32/35,5);assert(buzz.out[60][0].volume>20*(buzz.out[95][0]?.volume??0));
+const table=[...int(5),...Array(10).fill(0),...int(32),...int(0),...int(2),...Array.from({length:32},(_,i)=>i<8?15:0),...Array.from({length:32},(_,i)=>i%16<8?15:0)];
+const namco=play(module({...one({'5/0':{0:A3,4:[10,3,0,15,[18,1]]},'6/0':{0:A3}},frame(7)),chips:16,waves:2,channels:[0,1,2,3,4,11,12],instruments:[['Wave',{raw:[5,...table]}]]}));
+near(namco.out[0][0],220);assert(Math.abs(namco.out[0][0].duty-64)<3);near(namco.out[24][0],440,8);
+const louder=play(module({...one({...all},frame(6)),chips:16,channels:[0,1,2,3,4,11],instruments:[['Wave',{raw:[5,...table]}]],json:{'n163-offset':-60}})),plain=play(module({...one({...all},frame(6)),chips:16,channels:[0,1,2,3,4,11],instruments:[['Wave',{raw:[5,...table]}]]}));
+const ratio=s=>of(s,'N163 wave 1',0).volume/of(s,'Pulse 1',0).volume;assert(Math.abs(ratio(louder)/ratio(plain)-.5)<.03);
+// FM: a note rings on after it was let go, and the two bent patches differ in width.
+const fm=play(module({...one({'5/0':{0:[10,3,0,15],8:[14]},'6/0':{0:[10,3,1,15]}},frame(11)),chips:2,channels:[0,1,2,3,4,20,21,22,23,24,25],instruments:[['Bell',{raw:[3,...int(3),...Array(8).fill(0)]}],['Own',{raw:[3,...int(0),1,33,63,0,240,240,0,15]}]]}));
+near(fm.out[5][0],1789773/16/(Math.round(1789773/16/220)),12);assert(fm.out[50][0].volume>0&&fm.out[90][0].volume<fm.out[50][0].volume);assert.equal(fm.out[5][1].duty,128);
+
 // 50 Hz: at the same tempo a row has fewer, longer ticks.
 const pal=play(module({...one({'0/0':{0:A3}}),pal:1}));assert.equal(pal.project.timingHz,50);assert.equal(transportTimeline({...pal.project,songLoop:false}).ticks,16*5);near(pal.out[0][0],440,6);
 
@@ -102,8 +127,8 @@ const pal=play(module({...one({'0/0':{0:A3}}),pal:1}));assert.equal(pal.project.
 const two=readFamiTracker(module({songs:[{name:'First',frames:[[0,0,0,0,0]],patterns:{'0/0':{0:A3}}},{name:'Second',rows:8,frames:[[0,0,0,0,0]],patterns:{'0/0':{0:[1,3,0,15]}}}]}));
 assert.deepEqual(two.songs.map(s=>s.name),['First','Second']);assert.equal(famiTrackerProject(two,1).project.name,'Test tune · Second');assert.equal(famiTrackerProject(two,1).project.patterns[0].rows.length,8);
 const good=module(one({'0/0':{0:A3}}));assert(isFamiTracker(good));assert(!isFamiTracker(new Uint8Array([1,2,3])));
-assert.throws(()=>readFamiTracker(new Uint8Array(40)),/not a FamiTracker/);assert.throws(()=>readFamiTracker(module({...one({'0/0':{0:A3}}),chips:16})),/N163/);
-assert.throws(()=>readFamiTracker(module({...one({'0/0':{0:A3}}),params:9})),/another version/);assert.throws(()=>famiTrackerProject(readFamiTracker(module(one({})))),/no notes/);
+assert.throws(()=>readFamiTracker(new Uint8Array(40)),/not a FamiTracker/);assert.throws(()=>readFamiTracker(module({...one({'0/0':{0:A3}},{frames:[[0,0,0,0,0,0]]}),chips:4,channels:[0,1,2,3,4,19]})),/FDS/);
+assert.throws(()=>readFamiTracker(module({...one({'0/0':{0:A3}}),params:10})),/unknown version/);assert.throws(()=>famiTrackerProject(readFamiTracker(module(one({})))),/no notes/);
 for(let n=20;n<good.length-3;n+=7)assert.throws(()=>famiTrackerProject(readFamiTracker(good.slice(0,n))),Error);
 // Numbers that would keep it busy forever.
 assert.throws(()=>readFamiTracker(module(one({'0/0':{0:A3}},{speed:3e8}))),/damaged in FRAMES/);
@@ -114,4 +139,4 @@ const ask=(bytes,more={})=>answer({api:API,name:'a.ftm',bytes:bytes.buffer,...mo
 assert.deepEqual(Object.keys(ask(good)),['project','notes']);assert.deepEqual(ask(many),{songs:['First','Song 2']});assert.equal(ask(many,{song:0}).project.name,'Test tune · First');
 assert.equal(ask(good,{name:'C:\\x\\my_tune.ftm.0cc'}).project.name,'Test tune');{const plain=good.slice(),at=plain.indexOf(84,60);plain.fill(0,at,at+9);assert.equal(ask(plain,{name:'my_tune.ftm.0cc'}).project.name,'my tune');assert.equal(ask(plain,{name:undefined}).project.name,'FamiTracker song');}
 assert.match(ask(many,{song:7}).error,/no such song/);assert.match(ask(new Uint8Array(40)).error,/not a FamiTracker/);assert.match(answer({api:99,bytes:good.buffer}).error,/update/);
-console.log('PASS: FamiTracker modules: pitches, sequences, effects, order, speed and tempo changes, PAL, several songs, sweeps, Zxx, instruments of other chips, refused files');
+console.log('PASS: FamiTracker modules: pitches, sequences, effects, order, speed and tempo changes, PAL, several songs, sweeps, Zxx, instruments of other chips, older files, linear pitch, grooves, 5B, N163, VRC7, refused files');

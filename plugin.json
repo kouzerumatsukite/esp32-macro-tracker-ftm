@@ -3,7 +3,7 @@
   "kind": "importer",
   "id": "esp32-macro-tracker-ftm",
   "name": "FamiTracker importer",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "extensions": [
     ".ftm",
     ".0cc",
