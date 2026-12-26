@@ -19,6 +19,11 @@
   label.drop:hover, label.drop.over, label.drop:focus-within {border-color: var(--mint);}
   label.drop strong {color: var(--mint);}
   input[type=file] {position: absolute; width: 1px; height: 1px; opacity: 0;}
+  details {margin: 0 0 16px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);}
+  summary {cursor: pointer; font-weight: 600;}
+  details label {display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 14px; margin: 12px 0;}
+  details label span {flex: 1 1 280px;}
+  details select {padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #1e242e; color: var(--text); font: inherit; font-size: .9rem;}
   #result:empty {display: none;}
   #result {padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);}
   #result ul {margin: 0 0 12px; padding-left: 20px;}
@@ -34,6 +39,7 @@
   <p>This is a plugin for <a href="../esp32-macro-tracker/">the tracker</a>. It is found by itself: choose <strong>Open → Import file</strong> there and pick a <code>.ftm</code>, <code>.0cc</code> or <code>.dnm</code> file.</p>
   <p class="muted">You can also convert a module here and save it as a project file (<code>.esptm</code>). It stays on your computer, nothing is uploaded.</p>
   <label class="drop" id="drop"><span><strong>Choose a module</strong><br><span class="muted">or drop it here · 2A03, VRC6, VRC7, MMC5, N163 and 5B</span></span><input type="file" id="file" accept=".ftm,.0cc,.dnm"></label>
+  <details id="expert" hidden><summary>Expert conversion</summary></details>
   <section id="result" aria-live="polite"></section>
   <footer>
     <p>By Kouzerumatsukite with Claude. Free software under the <a href="LICENSE">GNU GPL</a>, version 3 or later, without any warranty. <a href="https://github.com/kouzerumatsukite/esp32-macro-tracker-ftm">Source code</a> · <a href="https://github.com/kouzerumatsukite/esp32-macro-tracker-ftm/blob/main/docs/conversion.md">What is converted</a></p>
@@ -48,9 +54,17 @@
       const worker = new Worker('importer.mjs', {type: 'module'});
       worker.onmessage = event => {worker.terminate(); event.data.error ? reject(new Error(event.data.error)) : resolve(event.data);};
       worker.onerror = () => {worker.terminate(); reject(new Error('The converter did not start. Reload the page and try again.'));};
-      worker.postMessage({api: 1, name, bytes, song});
+      worker.postMessage({api: 1, name, bytes, song, options: Object.fromEntries([...document.querySelectorAll('#expert select')].map(select => [select.name, select.value]))});
     });
   }
+  fetch('plugin.json').then(reply => reply.json()).then(({options}) => {
+    const expert = document.getElementById('expert');
+    for (const {id, name, help, choices} of options) {
+      const label = make('label'), text = make('span'), select = make('select'); select.name = id;
+      text.append(make('strong', name), make('br'), make('span', help, 'muted')); select.append(...choices.map(c => new Option(c.name, c.id))); label.append(text, select); expert.append(label);
+    }
+    expert.hidden = false;
+  }).catch(() => {});
   async function convert(name, bytes, song) {
     result.replaceChildren(make('p', 'Converting ' + name + '…'));
     try {

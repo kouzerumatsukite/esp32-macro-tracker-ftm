@@ -228,8 +228,8 @@ class FM {
     // While the heard sine stands out, it is the pitch; bent more, the wave repeats at their common one. That is decided at the note's
     // strongest moment, or it would jump an octave while it fades.
     const swing = 8 * Math.PI * 10 ** (-.375 * this.down(bends) / 20), times = b > 1 && b % a === 0 && swing < 1 ? b : 1;
-    return {times, id: [deep, a, b, feedback, forms].join('/'), hz: 3579545 / 72 * this.number * 2 ** this.block / 2 ** 19 / both, loud, draw: () => {
-      const n = 512, wave = new Float32Array(n), depth = deep > 126 ? 0 : 10 ** (-.375 * deep / 20), sine = (x, half) => {const y = Math.sin(TAU * x); return half ? Math.max(0, y) : y;}; let old = 0, older = 0;
+    return {times, id: [deep, a, b, feedback, forms].join('/'), hz: 3579545 / 72 * this.number * 2 ** this.block / 2 ** 19 / both, loud, draw: (deeper = deep) => {
+      const deep = deeper, n = 512, wave = new Float32Array(n), depth = deep > 126 ? 0 : 10 ** (-.375 * deep / 20), sine = (x, half) => {const y = Math.sin(TAU * x); return half ? Math.max(0, y) : y;}; let old = 0, older = 0;
       // The bending wave swings by 4 turns at most, and by up to two turns of itself.
       for (let i = -n; i < n; i++) {
         const now = depth * sine(a * i / n + (feedback ? (old + older) * 2 ** (feedback - 9) * 4 : 0), bends.half); older = old; old = now;
@@ -553,8 +553,14 @@ export class Channel {                                               // exported
     const {command} = this;
     if (command === HALTED) fm.set(fm.patch, number, octave & 7, fm.volume); else fm.set(this.duty & 15, number, octave & 7, level);
     if (command === STRUCK) {fm.press(true); this.command = ON;} else if (command === ON) fm.press(false); else fm.release(command === LET_GO);
-    fm.run(Math.round(3579545 / 72 / this.m.rate));
-    return [number | (octave & 7) << 9, fm.patch, fm.volume, fm.sound()];
+    const samples = Math.round(3579545 / 72 / this.m.rate), {finer = 1} = this.m; let first; this.parts = null;
+    if (finer === 1) {fm.run(samples); first = fm.sound();}
+    else {                                                             // the envelopes several times in a tick
+      const moves = [];
+      for (let i = 0; i < finer; i++) {fm.run(Math.floor(samples * (i + 1) / finer) - Math.floor(samples * i / finer)); moves.push([0, 0, 0, fm.sound()]);}
+      first = moves[0][3]; this.parts = moves;
+    }
+    return [number | (octave & 7) << 9, fm.patch, fm.volume, first];
   }
 }
 // ---- The order: frames as they play, up to the loop ----
@@ -630,6 +636,86 @@ function wavePulse(name, draw, only = 0) {
   const best = all > 1e-12 ? found.reduce((a, b) => b[0] < a[0] ? b : a).slice(1) : [only || 1, 128, 0];
   wavePulses.set(id, best); return best;
 }
+// ---- A wave from several pulses (expert) ----
+// Voices that share their pitch and keep their distance add up to one wave. A shape is the partials of a wave, and what it takes to
+// come close with 2, 3 or 4 pulses: each has a duty, a place in the wave, and a height. Phases of partials are free, nobody hears them.
+const PARTIALS = 24, GRID = 128, shapes = [], shapeIds = new Map();
+const heardAs = Float64Array.from({length: PARTIALS + 1}, (_, h) => h ? Math.min(1, (h + 1) / 4) ** 2 : 0), matters = Float64Array.from({length: PARTIALS + 1}, (_, h) => Math.sqrt(h));
+const COS512 = Float64Array.from({length: 512}, (_, i) => Math.cos(TAU * i / 512));
+const COS = Float64Array.from({length: 256}, (_, i) => Math.cos(TAU * i / 256)), SIN = Float64Array.from({length: 256}, (_, i) => Math.sin(TAU * i / 256));
+const pulsePartials = Array.from({length: GRID + 1}, (_, d) => {
+  const list = new Float64Array(2 * PARTIALS + 2);
+  for (let h = 1; h <= PARTIALS; h++) {const w = TAU * h; list[2 * h] = 2 * Math.sin(w * d / GRID) / w; list[2 * h + 1] = 2 * (Math.cos(w * d / GRID) - 1) / w;}
+  return list;
+});
+// after: the shape that usually comes before this one, so that the pulses move as little as possible.
+function shapeOf(name, draw, times = 1, after = null) {
+  const id = name + '|' + times; if (shapeIds.has(id)) return shapeIds.get(id);
+  const wave = draw(), n = wave.length, partials = new Float64Array(PARTIALS + 1);
+  for (let h = 1; h <= PARTIALS; h++) {
+    const i = h * times; if (n >= 64 && i > n / 2) break;
+    let re = 0, im = 0; const by = 512 / n; for (let k = 0; k < n; k++) {const w = i * k % n; re += wave[k] * (by % 1 ? Math.cos(TAU * w / n) : COS512[w * by]); im += wave[k] * (by % 1 ? Math.sin(TAU * w / n) : COS512[w * by + 384 & 511]);}
+    partials[h] = Math.hypot(re, im) * 2 / n * (n < 256 ? Math.abs(Math.sin(Math.PI * i / n) / (Math.PI * i / n)) : 1);
+  }
+  shapeIds.set(id, shapes.length); shapes.push({partials, after, made: []}); return shapes.length - 1;
+}
+const loudness = partials => {let sum = 0; for (let h = 1; h <= PARTIALS; h++) sum += partials[h] ** 2 * heardAs[h]; return Math.sqrt(sum);};
+// How different two shapes sound, 0 to about 1.
+const distances = new Map();
+function apart(a, b) {
+  if (a === b) return 0; if (a === undefined || b === undefined) return 1;
+  const id = a < b ? a * 65536 + b : b * 65536 + a; if (distances.has(id)) return distances.get(id);
+  const x = shapes[a].partials, y = shapes[b].partials, lx = loudness(x) || 1, ly = loudness(y) || 1; let sum = 0;
+  for (let h = 1; h <= PARTIALS; h++) sum += (x[h] / lx - y[h] / ly) ** 2 * heardAs[h];
+  distances.set(id, Math.sqrt(sum)); return distances.get(id);
+}
+// [duty, place, height] of each pulse; the height counts from that of a single pulse of this loudness.
+function layersOf(shape, count, single = 128) {
+  const s = shapes[shape]; if (s.made[count]) return s.made[count];
+  const target = s.partials, sum = new Float64Array(2 * PARTIALS + 2), rest = new Float64Array(2 * PARTIALS + 2), A = new Float64Array(PARTIALS + 1), B = new Float64Array(PARTIALS + 1), phase = new Float64Array(PARTIALS + 1);
+  const add = ([d, place, height], sign) => {
+    const c = pulsePartials[d]; if (height) for (let h = 1; h <= PARTIALS; h++) {const i = h * place & 255, cos = COS[i], sin = -SIN[i]; sum[2 * h] += sign * height * (c[2 * h] * cos - c[2 * h + 1] * sin); sum[2 * h + 1] += sign * height * (c[2 * h] * sin + c[2 * h + 1] * cos);}
+  };
+  let best = null; const before = s.after === null ? null : layersOf(s.after, count);
+  const starts = before ? [before.pulses] : [0, 1, 2, 3, 4, 5].map(() => null); let seed = 1; const random = () => (seed = seed * 48271 % 2147483647) / 2147483647;
+  starts.forEach((start, number) => {
+    const pulses = start ? start.map(p => [...p]) : Array.from({length: count}, () => [0, 0, 0]); sum.fill(0); let error = 0;
+    for (const p of pulses) add(p, 1);
+    for (let h = 1; h <= PARTIALS; h++) phase[h] = start ? Math.atan2(sum[2 * h + 1], sum[2 * h]) : number ? random() * TAU : -Math.PI / 2;
+    for (let round = 0; round < 12; round++) {
+      for (const p of pulses) {
+        add(p, -1);
+        for (let h = 1; h <= PARTIALS; h++) {rest[2 * h] = target[h] * Math.cos(phase[h]) - sum[2 * h]; rest[2 * h + 1] = target[h] * Math.sin(phase[h]) - sum[2 * h + 1];}
+        let found = [0, p[0] || GRID / 2, p[1], 0];
+        const scan = (d0, d1, dStep, p0, p1, pStep) => {
+          for (let d = Math.max(4, d0); d <= Math.min(GRID - 4, d1); d += dStep) {
+            const c = pulsePartials[d]; let power = 0;
+            for (let h = 1; h <= PARTIALS; h++) {const a = c[2 * h], b = c[2 * h + 1], x = rest[2 * h], y = rest[2 * h + 1], w = matters[h]; power += w * (a * a + b * b); A[h] = w * (x * a + y * b); B[h] = w * (x * b - y * a);}
+            for (let q = p0; q <= p1; q += pStep) {let like = 0; for (let h = 1; h <= PARTIALS; h++) {const i = h * q & 255; like += A[h] * COS[i] + B[h] * SIN[i];} if (like > 0 && like * like / power > found[0]) found = [like * like / power, d, q & 255, like / power];}
+          }
+        };
+        // From a known neighbor only a little further, else everywhere.
+        if (start) scan(p[0] - 12, p[0] + 12, 3, p[1] - 16, p[1] + 16, 4); else scan(6, GRID - 6, 6, 0, 255, 8);
+        scan(found[1] - 4, found[1] + 4, 2, found[2] - 6, found[2] + 6, 2); scan(found[1] - 1, found[1] + 1, 1, found[2] - 1, found[2] + 1, 1);
+        p[0] = found[1]; p[1] = found[2]; p[2] = found[3]; add(p, 1);
+      }
+      error = 0; for (let h = 1; h <= PARTIALS; h++) {error += matters[h] * (target[h] - Math.hypot(sum[2 * h], sum[2 * h + 1])) ** 2; phase[h] = Math.atan2(sum[2 * h + 1], sum[2 * h]);}
+    }
+    if (!best || error < best.error) best = {error, pulses, partials: Float64Array.from({length: PARTIALS + 1}, (_, h) => Math.hypot(sum[2 * h], sum[2 * h + 1]))};
+  });
+  // As loud as the wave, and in units of the single pulse that would be.
+  const c = pulsePartials[Math.round(single * GRID / 255)], alone = loudness(target) / loudness(Float64Array.from({length: PARTIALS + 1}, (_, h) => Math.hypot(c[2 * h], c[2 * h + 1]))), louder = loudness(target) / (loudness(best.partials) || 1);
+  s.made[count] = {pulses: best.pulses, error: best.error, layers: best.pulses.map(([d, place, height]) => [clamp(even(d * 255 / GRID), 1, 254), place, Math.min(1.15, height * louder / alone)])};
+  return s.made[count];
+}
+// The short mode of the noise repeats 93 steps, which is a tone with many partials.
+const plainSaw = () => shapeOf('saw', () => [0, 1, 2, 3, 4, 5, 6]);
+function sawShape(level) {                                             // past 42 the accumulator runs over
+  if (level * 6 < 256) return plainSaw();
+  return shapeOf('saw' + level, () => {const wave = []; for (let i = 0, sum = 0; i < 7; i++, sum = sum + level & 255) wave.push(sum >> 3); return wave;}, 1, plainSaw());
+}
+const metal = () => {let bits = 1; const step = () => {bits = bits >> 1 | ((bits ^ bits >> 6) & 1) << 14; return bits & 1;}; for (let i = 0; i < 93; i++) step(); return Float32Array.from({length: 93}, step);};
+
 // How loud the other chips are next to the 2A03, from FamiTracker's mixer. The VRC7 is not turned down when there are more chips.
 const DB = 20 / Math.LN10, PSG_LEVELS = [0, 1, 2, 3, 5, 7, 11, 15, 22, 31, 45, 63, 90, 127, 180, 255], PSG_STEPS = [0, 1, 1, 2, 2, 3, 3, 4, 5, 6, 7, 9, 11, 13, 15, 18, 22, 26, 31, 37, 45, 53, 63, 76, 90, 106, 127, 151, 180, 214, 255, 255], PSG_UNIT = .001127;
 const waveUnit = n => (n > 1 ? 1.5 + (n - 1) / 1.5 : 1.3) * .000863 / n;
@@ -643,6 +729,8 @@ function pwm(m, kind, out, ch) {
   const sound = kind === 'S5B' ? psgSound(m, out, ch.psg) : kind === 'N163' ? waveSound(m, out, ch.waves) : kind === 'VRC7' ? fmSound(m, out) : chipSound(m, kind, out, ch.dac);
   sound[2] *= gain(m, kind); return sound;
 }
+// A tick as one step, or as several.
+const tickOf = (m, kind, ch) => {const out = ch.tick(); return ch.parts ? ch.parts.map(([, , , sound]) => pwm(m, kind, [out[0], out[1], out[2], sound], ch)) : kind === 'S5B' && m.finer > 1 ? Array.from({length: m.finer}, (_, i) => pwm(m, kind, out, {...ch, psg: {...ch.psg, at: ch.psg.at - .5 + (i + .5) / m.finer}})) : [pwm(m, kind, out, ch)];};
 const octaves = new Map();
 // 2 for a wave that is the same one twice, and so on.
 const repeats = wave => [8, 4, 2].find(n => wave.length % n === 0 && wave.every((x, i) => x === wave[i % (wave.length / n)])) ?? 1;
@@ -652,12 +740,21 @@ function waveSound(m, [period, number, level], waves) {
   // All waves of an instrument count from the same octave, so that changing them does not jump. One that truly repeats is higher.
   if (!octaves.has(waves)) {const all = waves.map(w => wavePulse('n' + w, () => w)[0]), often = n => all.filter(x => x === n).length; octaves.set(waves, all.reduce((a, b) => often(b) > often(a) ? b : a));}
   const [times, duty, height] = wavePulse('n' + wave, () => wave, repeats(wave) > 1 ? 0 : octaves.get(waves));
-  return [pitchHz(m.cpu * period / (15 * 16384 * wave.length * m.n163) * times), duty, height * level * waveUnit(m.n163), null];
+  return [pitchHz(m.cpu * period / (15 * 16384 * wave.length * m.n163) * times), duty, height * level * waveUnit(m.n163), null, ...(m.layered ? [shapeOf('n' + wave, () => wave, times, number ? shapeOf('n' + waves[Math.min(number, waves.length - 1) - 1], () => waves[Math.min(number, waves.length - 1) - 1], times) : null)] : [])];
+}
+// The waves of a patch from the plainest to the most bent one, each next to the one before.
+const fmShapes = new Map();
+function fmShape(sound, times) {
+  const id = sound.id + '|' + times; if (!fmShapes.has(id)) fmShapes.set(id, fmShapesTo(sound, times)); return fmShapes.get(id);
+}
+function fmShapesTo(sound, times) {
+  const deep = sound.id.split('/')[0], name = d => 'f' + d + sound.id.slice(deep.length);
+  let last = null; for (let d = 127; ; d = d === 127 ? 124 : d - 4) {last = shapeOf(name(d), () => sound.draw(d), times, last); if (d <= deep || d <= 0) return last;}
 }
 function fmSound(m, [, , , sound]) {
   if (!sound.loud) return [0, 128, 0, null];
   const [times, duty, height] = wavePulse('f' + sound.id, sound.draw, sound.times);
-  return [pitchHz(Math.max(8, sound.hz) * times), duty, height * sound.loud * (m.fmUnit ??= FM_UNIT(m)), null];
+  return [pitchHz(Math.max(8, sound.hz) * times), duty, height * sound.loud * (m.fmUnit ??= FM_UNIT(m)), null, ...(m.layered ? [fmShape(sound, times)] : [])];
 }
 // The 5B: a square, noise, or both at once, at a level of its own or that of the envelope, which may be so fast that it is the sound.
 function psgSound(m, [period, duty, level], psg) {
@@ -667,7 +764,7 @@ function psgSound(m, [period, duty, level], psg) {
     const at = k => {const i = k % 32, back = turns && k % 64 > 31; return PSG_STEPS[up !== back ? i : 31 - i];};
     if (repeats && step / cycle > 20) {
       const [times, d, h] = wavePulse('e' + shape, () => Array.from({length: cycle}, (_, k) => at(k)));
-      if (!noisy) return [pitchHz(step / cycle * times), d, h * PSG_UNIT, null];
+      if (!noisy) return [pitchHz(step / cycle * times), d, h * PSG_UNIT, null, ...(m.layered ? [shapeOf('e' + shape, () => Array.from({length: cycle}, (_, k) => at(k)), times)] : [])];
       height = PSG_STEPS[28] * PSG_UNIT;
     } else {
       const k = Math.floor((psg.at - .5) * step / m.rate);
@@ -683,12 +780,16 @@ function psgSound(m, [period, duty, level], psg) {
 function chipSound(m, kind, [period, duty, level], dac = 0) {
   if (kind === 'NOISE') {
     const rate = m.cpu / (m.pal ? NOISE_PAL : NOISE_PERIOD)[period];
+    if (m.layered && duty) {
+      const [times, d, h] = wavePulse('metal', metal, 1);
+      return [pitchHz(rate / 93 * times), d, h * noiseLevel[+(m.samples?.size > 0)][level] * under[dac], null, shapeOf('metal', metal)];
+    }
     // The LFSR here runs at 32 kHz at most. Faster noise spreads above hearing, so it gets quieter.
     return [0, 255, noiseLevel[+(m.samples?.size > 0)][level] * under[dac] * Math.min(1, Math.sqrt(NOISE_TOP / rate) * 1.05), clamp(even(254 * Math.log(rate / 16) / Math.log(NOISE_TOP / 16)), 0, 254)];
   }
   const f = m.cpu / (({TRI: 32, SAW: 14})[kind] ?? 16) / (period + 1), pitch = clamp(even(48 * 256 * Math.log2(f / 32.7032)), -128 * 256, 382 * 256);
-  if (kind === 'TRI') return [pitch, 128, level ? .115 * under[dac] : 0, null];
-  if (kind === 'SAW') return level ? [pitch, ...sawPulse(level), null] : [pitch, 64, 0, null];
+  if (kind === 'TRI') return [pitch, 128, level ? .115 * under[dac] : 0, null, ...(m.layered ? [shapeOf('tri', () => Array.from({length: 32}, (_, i) => i < 16 ? i : 31 - i))] : [])];
+  if (kind === 'SAW') return level ? [pitch, ...sawPulse(level), null, ...(m.layered ? [sawShape(level)] : [])] : [pitch, 64, 0, null];
   return [pitch, even(255 * (kind === 'VRC6' ? ((duty & 7) + 1) / 16 : [1, 2, 4, 6][duty & 3] / 8)), kind === 'VRC6' ? level * VRC6_UNIT : pulseLevel[level] * (kind === 'MMC5' ? 1.13 : 1), null];
 }
 
@@ -741,6 +842,81 @@ function sampleSteps(m, {bits}, setting, first) {
   if (!(setting & 128)) steps.push([0, 0, 0, 0, null, false]);
   return steps;
 }
+// ---- Samples as they are (expert) ----
+// 1920 times a second a voice may change its pitch, duty, place in the wave and volume: enough to draw the sample itself, piece by
+// piece. Each piece is the part of a pulse wave that comes closest to half a millisecond of it.
+const pitchAt = Array.from({length: 256}, (_, i) => 32.7032 * 2 ** (i / 48));
+// The sample at `rate` values per second, without its slow drift, as the output of a console has it.
+function sampleSound(m, bits, setting, first, rate, loops) {
+  const hz = sampleRate(m, setting), wave = sampleWave(bits, first).map(level => rest(7.5, 0, level)), n = wave.length, sum = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) sum[i + 1] = sum[i] + wave[i];
+  const upTo = x => {const turns = loops ? Math.floor(x / n) : 0, at = Math.min(n, x - turns * n), i = Math.min(n - 1, Math.floor(at)); return turns * sum[n] + sum[i] + (at - i) * wave[i];};
+  const by = hz / rate, count = Math.floor(n * (loops || 1) / by), out = new Float64Array(count), keep = Math.exp(-TAU * 35 / rate); let before = wave[0], y = 0;
+  if (loops) before = sum[n] / n;
+  for (let i = 0; i < count; i++) {const now = (upTo((i + 1) * by) - upTo(i * by)) / by; out[i] = y = keep * (y + now - before); before = now;}
+  return out;
+}
+// The best piece for sound[from...to]: [pitch, duty, volume, place]. drift: what earlier pieces left over, so that low notes stay clean.
+const COARSE = [[0, [0], [6]], [0, [128], [250]], ...Array.from({length: 12}, (_, i) => [150 + 9 * i, Array.from({length: 16}, (_, k) => k * 16), [24, 56, 88, 120, 152, 184, 216, 240]])];
+const summed = new Float64Array(1024);
+function piece(sound, from, to, rate, full, drift) {
+  const n = to - from; let power = 0; summed[0] = 0;
+  for (let i = 0; i < n; i++) {const x = sound[from + i]; summed[i + 1] = summed[i] + x; power += x * x;}
+  const total = summed[n], unit = full / 255, wanted = (total + drift) / n; let least = power + (total + drift) ** 2 / n, pitch = 0, place = 0, duty = 0, volume = 0;
+  const look = (p, q, w) => {
+    const inc = pitchAt[p] / rate, long = 1 / inc, d = w / 255, on = d * long; let high = 0, time = 0;
+    for (let a = -q / 256 * long; a < n; a += long) {
+      const b = a + on; if (b <= 0) continue;
+      const x = a < 0 ? 0 : a, y = b > n ? n : b, i = x | 0, j = y | 0;
+      high += summed[j] - summed[i] + (j < n ? (y - j) * (summed[j + 1] - summed[j]) : 0) - (x - i) * (summed[i + 1] - summed[i]); time += y - x;
+    }
+    const like = high - d * total, lean = time - d * n, own = time * (1 - d) * (1 - d) + (n - time) * d * d + lean * lean / n; if (own < 1e-9) return;
+    const v = Math.min(255, Math.round((like + wanted * lean) / own / unit)); if (!(v > 0)) return;
+    const h = v * unit, error = power - 2 * h * like + h * h * (own - lean * lean / n) + (total + drift - h * lean) ** 2 / n;
+    if (error < least) {least = error; pitch = p; place = q; duty = w; volume = v;}
+  };
+  for (const [p, places, widths] of COARSE) for (const q of places) for (const w of widths) look(p, q, w);
+  for (let by = 8; by; by >>= 1) for (let again = 2; again; again--) {
+    const [p, q, w, before] = [pitch, place, duty, least];
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) if (i || j || k) look(clamp(p + i * by, 0, 255), q + j * by & 255, clamp(w + k * by, 1, 254));
+    if (least === before) break;
+  }
+  return volume ? [pitch, duty, volume, place] : [0, 0, 0, 0];
+}
+// Steps for `voices` voices that draw the sound together; every voice draws what the ones before it left over.
+function drawSound(sound, rate, clock, full, voices) {
+  const left = Float64Array.from(sound), ticks = left.length * clock / rate, count = Math.min(16384 - 1, Math.max(1, Math.round(ticks) - ticks > .02 || Math.round(ticks) - ticks < -.02 ? Math.ceil(ticks) : Math.round(ticks)));
+  return Array.from({length: voices}, () => {
+    const steps = []; let drift = 0;
+    for (let k = 0; k < count; k++) {
+      const from = Math.floor(k * rate / clock), to = Math.min(left.length, Math.floor((k + 1) * rate / clock)); if (to <= from) break;
+      const [pitch, duty, volume, place] = piece(left, from, to, rate, full, drift), inc = pitchAt[pitch] / rate, d = duty / 255, high = volume * full / 255;
+      if (volume) for (let i = from; i < to; i++) {
+        // The share of this value for which the pulse is up.
+        const a = place / 256 + inc * (i - from), b = a + inc, up = x => Math.floor(x) * d + Math.min(d, x - Math.floor(x)); left[i] -= high * ((up(b) - up(a)) / inc - d);
+      }
+      for (let i = from; i < to; i++) drift += left[i]; drift *= .9;
+      steps.push(volume ? [pitch, duty, volume, 0, null, true, undefined, place, true] : [0, 0, 0, 0, null, false]);
+    }
+    return steps;
+  });
+}
+const DRAWN = 48000;
+const peakOf = sound => sound.reduce((most, x) => Math.max(most, Math.abs(x)), 0);
+// How often a looped sample has to go round until it ends together with a tick.
+function roundTrips(m, bits, setting, clock) {
+  const each = bits.length * 8 / sampleRate(m, setting) * clock; let best = [Infinity, 1];
+  for (let n = 1; n === 1 || n * each <= 4000; n++) {
+    const ticks = n * each, off = Math.abs(ticks - Math.round(ticks)) / ticks; if (off < best[0]) best = [off, n];
+    if (best[0] < 3e-4 && ticks > 64) break;                           // half a cent
+  }
+  return best[1];
+}
+// From where a sample starts only matters when it runs into the ends of the scale.
+function plainStart(bits, first) {
+  let level = 0, low = 0, high = 0; for (let i = 0; i < bits.length * 8; i++) {level += bits[i >> 3] >> (i & 7) & 1 ? 2 : -2; low = Math.min(low, level); high = Math.max(high, level);}
+  return first + low >= 0 && first + high < 128 ? 64 - (low + high >> 2) * 2 : first;
+}
 const dacOf = cell => {const p = cell.fx.findLast(([e]) => e === DAC)?.[1]; return p === undefined ? undefined : p & 127;};
 // Notes on the DPCM channel are keys: each plays its own sample. They stay as written, and the macro brings the pitch.
 class Samples {
@@ -763,8 +939,23 @@ class Samples {
     if (cell.note > 12) {if (cell.note === NOTE_OFF) {this.playing = null; this.still = 0;} if (!voice.sounding) return null; voice.sounding = false; return {base: 0, macro: 0, note: true};}
     const found = cell.note > 0 && this.find(cell); if (!found) return null;
     const rate = cell.fx.findLast(([e]) => e === DPCM_RATE)?.[1], {sample} = found, setting = rate === undefined ? found.setting : found.setting & 240 | rate & 15, first = dacOf(cell) ?? (found.first < 128 ? found.first : this.level), id = [sample.name, setting, first].join('/');
+    if (this.m.drawn) return this.draw(cell, voice, bank, sample, setting, first);
     if (!this.made.has(id)) {const steps = sampleSteps(this.m, sample, setting, first); this.made.set(id, bank.add(steps, setting & 128 ? 0 : steps.length - 1, (sample.name.replace(/\.dmc$/i, '') || 'Sample') + ' · sample'));}
     this.playing = {wave: sampleWave(sample.bits, first), tick: sampleRate(this.m, setting) / this.m.rate, loop: setting & 128}; this.ticks = 0;
+    const result = {base: Math.min(255, (cell.octave * 12 + cell.note - 1) * 4), macro: this.made.get(id), note: true};
+    if (voice.volume !== 15) voice.volume = result.volume = 15;
+    voice.sounding = true; return result;
+  }
+  // The sample itself.
+  draw(cell, voice, bank, sample, setting, first) {
+    const {m} = this, start = plainStart(sample.bits, first), id = [sample.name, setting, start].join('/'), loops = setting & 128 ? roundTrips(m, sample.bits, setting, m.clock) : 0;
+    if (!this.made.has(id)) {
+      const sound = sampleSound(m, sample.bits, setting, start, DRAWN, loops * 2).map(x => x * gain(m, 'DPCM')), half = loops ? sound.subarray(Math.round(sound.length / 2)) : sound;
+      const all = drawSound(half, DRAWN, m.clock, m.full, m.drawn), name = (sample.name.replace(/\.dmc$/i, '') || 'Sample') + ' · sample';
+      const made = all.map((steps, i) => {if (!loops) steps.push([0, 0, 0, 0, null, false]); return bank.add(steps, loops ? 0 : steps.length - 1, name + (i ? ' +' + i : ''), 1);});
+      bank.macros[made[0]].wave = made.map(at => bank.macros[at]); this.made.set(id, made[0]);
+    }
+    this.playing = {wave: sampleWave(sample.bits, first), tick: sampleRate(m, setting) / m.rate, loop: setting & 128}; this.ticks = 0;
     const result = {base: Math.min(255, (cell.octave * 12 + cell.note - 1) * 4), macro: this.made.get(id), note: true};
     if (voice.volume !== 15) voice.volume = result.volume = 15;
     voice.sounding = true; return result;
@@ -801,18 +992,19 @@ function label(name, kind, out, loop) {
 }
 function makeEvent(m, ch, cell, voice, bank, force = false, reach = 0) {
   const {kind} = ch, trigger = starts(cell.note), state = ch.copy(), seen = new Map(), steps = [];
-  // A long note that fades by itself gets steps of two or four ticks.
-  let key, halves = false, slow = bank.slow; const long = kind === 'VRC7' && reach > 256 ? Math.min(1024, reach) : 256;
-  while (!seen.has(key = state.key()) && steps.length < long) {
-    seen.set(key, steps.length); const out = [...pwm(m, kind, state.tick(), state), state.fixed];
-    if (state.half && !halves && steps.length < 128) {               // from here on two steps per tick
-      halves = true; for (const [k, at] of seen) seen.set(k, at * 2);
-      steps.splice(0, steps.length, ...steps.flatMap(s => [s, s]));
+  // A long note that fades by itself gets steps of two or four ticks, or more steps where there is room for them.
+  let key, each = 1, slow = bank.slow; const long = kind === 'VRC7' && reach > 256 ? Math.min(1024, reach) : 256;
+  while (!seen.has(key = state.key()) && steps.length < (m.finer ? long * each : long)) {
+    seen.set(key, steps.length); const parts = tickOf(m, kind, state);
+    if (state.half && slow > 1) parts.push(pwm(m, kind, state.half, state));
+    if (parts.length > each && (m.finer || steps.length < 128)) {      // from here on several steps per tick
+      const by = parts.length; for (const [k, at] of seen) seen.set(k, at * by);
+      steps.splice(0, steps.length, ...steps.flatMap(s => Array(by).fill(s))); each = by;
     }
-    steps.push(out); if (halves) steps.push(state.half ? [...pwm(m, kind, state.half, state), state.fixed] : out);
+    for (let i = 0; i < each; i++) {const [pitch, duty, height, noise, shape] = parts[i * parts.length / each | 0]; steps.push([pitch, duty, height, noise, state.fixed, shape]);}
   }
   let loop = seen.get(key) ?? steps.length - 1; const waiting = ch.delay ? ch.delayed : null;
-  for (; steps.length > 256; slow *= 2) {steps.splice(0, steps.length, ...steps.filter((_, i) => i % 2 === 0)); loop = Math.min(steps.length - 1, loop >> 1);}
+  for (; steps.length > 256 && !m.roomy; slow *= 2) {steps.splice(0, steps.length, ...steps.filter((_, i) => i % 2 === 0)); loop = Math.min(steps.length - 1, loop >> 1);}
   let volume = kind === 'NOISE' || kind === 'TRI' ? 15 : ch.volume >> 3;
   if (waiting?.vol < 16) volume = waiting.vol;
   volume ||= 15;
@@ -827,28 +1019,28 @@ function makeEvent(m, ch, cell, voice, bank, force = false, reach = 0) {
   while (base > 255) base -= 48;                                       // written an octave lower, the macro sounds higher
   // The volume column stays as written, unless the sound would need more than a full macro volume.
   volume = Math.min(15, Math.max(volume, Math.ceil(most - .4)));
-  const out = steps.map(([pitch, duty, height, noise, fixed]) => {
+  const out = steps.map(([pitch, duty, height, noise, fixed, shape]) => {
     const level = Math.min(255, even(255 * height / full * 15 / volume));
     if (!level) return [0, 0, 0, 0, null, false];                      // silent steps carry no pitch
     if (noise !== null && duty === 255) return [0, duty, level, 0, noise, false];
     // Notes that an arpeggio sequence fixes are absolute, so one drum serves every note it is written on.
     let whole = Math.floor((pitch + 128) / 256), fine = pitch - whole * 256;       // -128...+127 is left for fine
     if (fixed && whole < 0) whole = fine = 0;
-    if (fixed && whole <= 255) return [whole, duty, level, fine, noise, true];
+    if (fixed && whole <= 255) return [whole, duty, level, fine, noise, true, shape];
     const offset = whole - base;
-    return offset >= -128 && offset <= 127 ? [offset, duty, level, fine, noise, false] : [clamp(whole, 0, 255), duty, level, fine, noise, true];
+    return offset >= -128 && offset <= 127 ? [offset, duty, level, fine, noise, false, shape] : [clamp(whole, 0, 255), duty, level, fine, noise, true, shape];
   });
   if (!out.some(s => s[2])) {
     if (!voice.sounding && !trigger && !force) return null;
     voice.sounding = false; return {base: trigger ? base : 0, macro: 0, note: trigger || cell.note === NOTE_OFF || cell.note === RELEASE};
   }
   const name = m.instruments.get(waiting?.inst < EMPTY ? waiting.inst : ch.inst)?.name || 'Instrument';
-  const result = {base, macro: bank.add(out, loop, label(name, kind, out, loop), halves ? 1 : slow), note: trigger || force};
+  const result = {base, macro: bank.add(out, loop, label(name, kind, out, loop), slow / each), note: trigger || force, struck: kind !== 'TRI' && kind !== 'SAW' && kind !== 'NOISE'};
   if (voice.volume !== volume || cell.vol < 16) voice.volume = result.volume = volume;
   voice.sounding = true; return result;
 }
 // An event without a note whose sound is already playing, at most at another volume, needs no macro.
-function follow(patterns, macros, count) {
+function follow(patterns, macros, count, stride = 1) {
   const events = [], open = []; const level = []; let tick = 0;
   for (const {rows, frames, extra} of patterns) rows.forEach((row, r) => {
     row.forEach((cell, v) => {
@@ -865,10 +1057,10 @@ function follow(patterns, macros, count) {
     const before = last[e.v], {cell} = e;
     if (before && !cell.note) {
       const a = macros[cell.macro], b = macros[before.cell.macro], since = e.start - before.start; let same = true;
-      for (let k = 0; same && k < e.heard; k++) {
+      for (let k = 0; same && k < e.heard; k += stride) {
         const x = stepAt(a, k), y = stepAt(b, since + k), silent = !x[2] && !y[2];
         const cents = Math.abs(pitchOf(x) - pitchOf(y) + (x[5] ? 0 : (cell.base - before.cell.base) * 256)) * 25 / 256;
-        same = silent || x[1] === y[1] && x[4] === y[4] && x[5] === y[5] && cents <= 1.5 && Math.abs(x[2] * e.volume - y[2] * e.volume) <= 18;
+        same = silent || x[1] === y[1] && x[4] === y[4] && x[5] === y[5] && x[6] === y[6] && cents <= 1.5 && Math.abs(x[2] * e.volume - y[2] * e.volume) <= 18;
       }
       if (same) {
         if (cell.volume === undefined && e.volume !== before.volume) cell.volume = e.volume;
@@ -884,29 +1076,30 @@ function unlike(x, y) {
   if (!x[2] || !y[2]) return 2500;
   if (x[4] !== y[4] || x[5] !== y[5]) return 1e6;
   const cents = Math.min(300, Math.abs(pitchOf(x) - pitchOf(y)) * 25 / 256), part = 100 * (x[2] - y[2]) / Math.max(x[2], y[2]);
-  return cents * cents + (Math.abs(x[2] - y[2]) > 1 ? part * part : 0) + (x[1] === y[1] ? 0 : 900);
+  return cents * cents + (Math.abs(x[2] - y[2]) > 1 ? part * part : 0) + (x[6] !== y[6] ? 900 * Math.min(1, 3 * apart(x[6], y[6])) : x[1] === y[1] ? 0 : 900);
 }
 // At most `most` macros. Pitches stay as they are; macros that sound alike for as long as they are heard become one, those
 // that are missed least first. Each closed macro moves its events to the open one that comes closest.
-function share(patterns, macros, count, most) {
-  const events = follow(patterns, macros, count).filter(e => e.cell.macro), used = [...new Set(events.map(e => e.cell.macro))], n = used.length;
+// stride: ticks from one look to the next. sizes: how many macros a macro will become.
+function share(patterns, macros, count, most, stride = 1, sizes = () => 1) {
+  const events = follow(patterns, macros, count, stride).filter(e => e.cell.macro), used = [...new Set(events.map(e => e.cell.macro))], n = used.length;
   const weight = used.map(() => []);
-  for (const e of events) {const w = weight[used.indexOf(e.cell.macro)], part = (e.extra ? .1 : 1) * (e.volume + 5) / 20; for (let k = 0; k < Math.min(512, e.heard); k++) w[k] = (w[k] ?? 0) + part;}
+  for (const e of events) {const w = weight[used.indexOf(e.cell.macro)], part = (e.extra ? .1 : 1) * (e.volume + 5) / 20; for (let k = 0; k < Math.min(512, e.heard / stride); k++) w[k] = (w[k] ?? 0) + part;}
   const total = weight.map(w => w.reduce((a, b) => a + b, 0));
   const cost = used.map((a, i) => {
-    const w = weight[i], steps = w.map((_, k) => stepAt(macros[a], k)), nearly = 1e4 * Math.max(1, total[i]);
-    return used.map((b, j) => {if (i === j) return 0; let sum = 0; for (let k = 0; k < w.length && sum < nearly; k++) sum += w[k] * unlike(steps[k], stepAt(macros[b], k)); return sum < nearly ? sum : Infinity;});
+    const w = weight[i], steps = w.map((_, k) => stepAt(macros[a], k * stride)), nearly = 1e4 * Math.max(1, total[i]);
+    return used.map((b, j) => {if (i === j) return 0; if (macros[a].wave || macros[b].wave) return Infinity; let sum = 0; for (let k = 0; k < w.length && sum < nearly; k++) sum += w[k] * unlike(steps[k], stepAt(macros[b], k * stride)); return sum < nearly ? sum : Infinity;});
   });
   const open = new Set(used.keys()), home = used.map((_, i) => i), next = used.map((_, i) => i);
   const nearest = i => {let best = -1; for (const j of open) if (j !== home[i] && (best < 0 || cost[i][j] < cost[i][best])) best = j; return best;};
   for (let i = 0; i < n; i++) next[i] = nearest(i);
-  let moved = 0;
+  const slots = used.map(sizes); let moved = 0, taken = slots.reduce((a, b) => a + b, 0);
   while (open.size > 1) {
     const loss = Array(n).fill(0), size = Array(n).fill(0);
     for (let i = 0; i < n; i++) {loss[home[i]] += cost[i][next[i]] - cost[i][home[i]]; size[home[i]] += total[i];}
     let shut = -1; for (const j of open) if (shut < 0 || loss[j] < loss[shut]) shut = j;
-    if (open.size < most ? loss[shut] > 4 * size[shut] : loss[shut] === Infinity) break;       // 2 cents are free
-    open.delete(shut); moved += loss[shut];
+    if (taken < most ? loss[shut] > 4 * size[shut] : loss[shut] === Infinity) break;       // 2 cents are free
+    open.delete(shut); taken -= slots[shut]; moved += loss[shut];
     for (let i = 0; i < n; i++) {if (home[i] === shut) {home[i] = next[i]; next[i] = nearest(i);} else if (next[i] === shut) next[i] = nearest(i);}
   }
   // A macro that several share takes the middle of their pitches, step by step.
@@ -914,12 +1107,12 @@ function share(patterns, macros, count, most) {
     const macro = macros[used[i]], {steps} = macro, sum = steps.map(() => 0), all = steps.map(() => 0);
     if (home.filter(j => j === i).length < 2) return macro;
     used.forEach((a, j) => {if (home[j] === i) weight[j].forEach((w, k) => {
-      const at = indexAt(macro, k), x = stepAt(macros[a], k), y = steps[at], by = pitchOf(x) - pitchOf(y);
+      const at = indexAt(macro, k * stride), x = stepAt(macros[a], k * stride), y = steps[at], by = pitchOf(x) - pitchOf(y);
       if (x[2] && y[2] && x[5] === y[5] && x[4] === null && Math.abs(by) < 512) {sum[at] += w * by; all[at] += w;}
     });});
     return {...macro, steps: steps.map((x, k) => {
       const pitch = all[k] && pitchOf(x) + even(sum[k] / all[k]), whole = Math.floor((pitch + 128) / 256);
-      return !all[k] || (x[5] ? whole < 0 || whole > 255 : whole < -128 || whole > 127) ? x : [whole, x[1], x[2], pitch - whole * 256, x[4], x[5]];
+      return !all[k] || (x[5] ? whole < 0 || whole > 255 : whole < -128 || whole > 127) ? x : [whole, x[1], x[2], pitch - whole * 256, x[4], x[5], x[6]];
     })};
   };
   const best = new Map([[0, macros[0]], ...[...open].map(i => [used[i], middle(i)])]);
@@ -929,6 +1122,54 @@ function share(patterns, macros, count, most) {
     const {name} = macros[i], k = (names.get(name) ?? 0) + 1; names.set(name, k);
     return {...best.get(i), name: name.slice(0, 74) + (k > 1 ? ' ' + k : '')};
   })};
+}
+
+// ---- Several voices for one channel (expert) ----
+// voices[v] is how many each channel gets. Their macros have the same pitch, a pulse of their own, and where that lies in the wave: at
+// the start of a sound that place is set, later it only moves, so that a slide or a new volume goes on without a click.
+function spread(patterns, macros, voices, loop) {
+  const made = new Map(), out = [{...macros[0]}], before = [];
+  const pulsesOf = (step, count) => !step[2] ? null : step[6] === undefined ? [[step[1], 0, 1], ...Array(count - 1).fill([128, 0, 0])] : layersOf(step[6], count, step[1]).layers;
+  const move = (from, to, k) => from ? [from[k][1] - to[k][1] & 255, false] : [-to[k][1] & 255, true];
+  const placeOf = pulses => pulses.map(p => p[1]).join();
+  const build = (macro, count, from) => {
+    const {steps, loop} = macro, pulses = steps.map(s => pulsesOf(s, count)), last = steps.length - 1;
+    const step = (i, before) => Array.from({length: count}, (_, k) => {
+      const [pitch, , level, fine, noise, fixed] = steps[i], now = pulses[i]; if (!now) return [0, 0, 0, 0, null, false];
+      const [duty, , part] = now[k], volume = Math.min(255, even(level * part)), [place, set] = move(before, now, k);
+      return volume ? [pitch, duty, volume, fine, k ? null : noise, fixed, undefined, place, set] : [pitch, 0, 0, fine, null, fixed, undefined, place, set];
+    });
+    const list = steps.map((_, i) => step(i, i ? pulses[i - 1] : from)), again = step(loop, pulses[last]);
+    // The way back to the loop may be another one than the way in.
+    const other = again.join('|') !== list[loop].join('|'); if (other) list.push(again);
+    return Array.from({length: count}, (_, k) => ({...macro, name: k ? macro.name.slice(0, 74) + ' +' + k : macro.name, wave: null, loop: loop + (other ? 1 : 0), steps: list.map(all => all[k])}));
+  };
+  const get = (id, count, from) => {
+    const key = id + '/' + count + '/' + (macros[id].wave ? '' : from ? placeOf(from) : '');
+    if (!made.has(key)) {
+      const list = macros[id].wave ?? (count === 1 && macros[id].steps.every(s => s[6] === undefined || s[4] !== null) ? [macros[id]] : build(macros[id], count, from));
+      made.set(key, list.map(macro => {const text = JSON.stringify([macro.loop, macro.slow, macro.steps]); if (!made.has(text)) {made.set(text, out.length); out.push(macro);} return made.get(text);}));
+    }
+    return made.get(key);
+  };
+  let tick = 0;
+  patterns.forEach((pattern, number) => {
+    const fresh = voices.map(() => number % 4 === 0 || number === loop || pattern.extra);         // now and then from a known place
+    pattern.rows = pattern.rows.map((row, r) => {
+      const cells = row.flatMap((cell, v) => {
+        const count = voices[v]; if (!cell) return Array(count).fill(null);
+        const copies = Array.from({length: count}, () => ({...cell})); if (cell.macro === null || cell.macro === undefined) return copies;
+        if (!cell.macro) {before[v] = null; return copies;}
+        // What the voice did until now, and whether this sound goes on from there.
+        const old = before[v], was = old && stepAt(macros[old.macro], tick - 1 - old.tick), goes = was?.[2] && !macros[old.macro].wave && !(fresh[v] && cell.note) && !(cell.struck && cell.note);
+        const ids = get(cell.macro, count, goes ? pulsesOf(was, count) : null); before[v] = {macro: cell.macro, tick}; if (!goes) fresh[v] = false;
+        copies.forEach((copy, k) => {copy.macro = ids[k] ?? 0;}); return copies;
+      });
+      tick += pattern.frames[r]; return cells;
+    });
+    if (pattern.extra) before.fill(null);
+  });
+  return out;
 }
 
 // These chips can be much louder than a 2A03. The loudest moment of the song decides what a full macro volume stands for.
@@ -944,11 +1185,42 @@ function loudest(m, song, order) {
   });
   return most;
 }
-function convert(m, song, most = 256) {
+// The loudest moment of the samples that a song plays.
+function samplePeak(m, song, order, channels, samples) {
+  const seen = new Set(); let most = 0;
+  for (const c of channels) {
+    let inst = 0;
+    for (const {frame} of order) for (const [, x] of [...song.patterns.get(c + '/' + song.frames[frame][c])?.entries() ?? []].sort((a, b) => a[0] - b[0])) {
+      if (x.inst < EMPTY) inst = x.inst; const found = x.note > 0 && x.note < 13 && samples.find(x, inst); if (!found || seen.has(found.sample.name + found.setting)) continue;
+      seen.add(found.sample.name + found.setting); most = Math.max(most, gain(m, 'DPCM') * peakOf(sampleSound(m, found.sample.bits, found.setting, plainStart(found.sample.bits, found.first < 128 ? found.first : 64), 24000, 0)));
+    }
+  }
+  return most;
+}
+// Hands out the voices that are left, the second pulses first, to the channels that are heard most.
+function shareVoices(patterns, macros, voices, layers, most) {
+  const heard = voices.map(() => 0), open = []; let tick = 0;
+  const close = v => {
+    if (!open[v]) return; const {macro, start, volume} = open[v], {steps} = macros[macro]; let sum = 0;
+    if (!macros[macro].wave) for (const s of steps) if (s[6] !== undefined) sum += (s[2] * volume / 15) ** 2;
+    heard[v] += sum / steps.length * (tick - start); open[v] = null;
+  };
+  for (const {rows, frames, extra} of patterns) if (!extra) rows.forEach((row, r) => {
+    row.forEach((cell, v) => {if (cell?.macro !== null && cell?.macro !== undefined) {const volume = cell.volume ?? open[v]?.volume ?? 15; close(v); if (cell.macro) open[v] = {macro: cell.macro, start: tick, volume};}});
+    tick += frames[r];
+  });
+  voices.forEach((_, v) => close(v));
+  if (voices.reduce((a, b) => a + b) > most) voices.fill(1);
+  const by = voices.map((_, v) => v).filter(v => heard[v]).sort((a, b) => heard[b] - heard[a]); let left = most - voices.reduce((a, b) => a + b);
+  for (let count = 2; count <= layers; count++) for (const v of by) if (left && voices[v] < count) {voices[v]++; left--;}
+}
+// options: samples 'wave' or 'wave2' (drawn as they are, by one voice or two), layers 2 to 4 (pulses for a wave), steps 'fine', macros 'many'.
+function convert(m, song, options = {}) {
+  const drawn = {wave: 1, wave2: 2}[options.samples] ?? 0, layers = clamp(Math.trunc(options.layers) || 1, 1, 4), fine = options.steps === 'fine', most = drawn || layers > 1 || fine || options.macros === 'many' ? 1024 : 256;
   const {order, loop} = playOrder(m, song), notes = new Set(), used = new Set(order.map(o => o.frame));
   const extra = song.frames.map((_, frame) => frame).filter(frame => !used.has(frame) && m.channels.some((_, c) => song.patterns.get(c + '/' + song.frames[frame][c])?.size));
   const heard = c => song.frames.some((_, frame) => [...song.patterns.get(c + '/' + song.frames[frame][c])?.values() ?? []].some(x => x.note > 0 && x.note < 13));
-  m = {...m, cpu: m.pal ? 1662607 : 1789773};
+  const given = m; m = {...m, cpu: m.pal ? 1662607 : 1789773, layered: layers > 1};
   const isSample = c => KINDS[m.channels[c]] === 'DPCM', samples = new Samples(m);
   // The sample channel is a voice when at least one of its notes has a sample.
   const playsSample = c => {
@@ -966,7 +1238,21 @@ function convert(m, song, most = 256) {
   // A song with sweeps runs on two ticks for each of FamiTracker's. Everything else holds its steps for both.
   const sweeps = ids.some(c => KINDS[m.channels[c]] === '2A03' && order.some(({frame}) => [...song.patterns.get(c + '/' + song.frames[frame][c])?.values() ?? []].some(x => x.fx.some(([e, p]) => (e === SWEEP_UP || e === SWEEP_DOWN) && p & 7))));
   if (m.channels.some(c => ['VRC7', 'N163', 'S5B'].includes(KINDS[c])) || Object.keys(m.levels ?? {}).length) m.full = Math.max(FULL, loudest(m, song, order));
-  const parts = sweeps && m.rate <= 960 ? 2 : 1, bank = new Bank(parts);
+  // The clock: once per tick, twice for sweeps, 8 times for fine steps, and as fast as the tracker goes (1920 Hz) for samples.
+  const usual = sweeps && m.rate <= 960 ? 2 : 1, samplesPlay = ids.some(isSample), finer = fine && ids.some(c => ['VRC7', 'S5B'].includes(KINDS[m.channels[c]])) ? 8 : 0; let parts = usual;
+  while (parts * 2 * m.rate <= 1920 && parts < (options.clock ?? 32) && (drawn && samplesPlay ? parts < 32 : parts < finer)) parts *= 2;
+  if (finer) m.finer = Math.min(finer, parts);
+  if (fine) notes.add(finer ? 'envelopes have ' + m.finer + ' steps per tick' : 'no channel has an envelope that finer steps would help');
+  m.clock = m.rate * parts; m.roomy = parts > 2;
+  if (drawn && samplesPlay) {
+    if (m.clock < 960) notes.add('the samples need a clock of 960 Hz or more, which this engine speed does not reach, so they became pulses and noise');
+    else {
+      notes.delete('DPCM samples became pulses and noise'); notes.add('samples are played as they are, ' + m.clock + ' steps a second' + (drawn > 1 ? ' with two voices' : ''));
+      m.drawn = drawn; m.full = Math.max(m.full ?? FULL, 1.02 * samplePeak(m, song, order, ids.filter(isSample), samples));
+    }
+  }
+  if (layers > 1 && m.full) m.full *= 1.1;
+  const bank = new Bank(parts);
   bank.add([[0, 0, 0, 0, null, false]], 0, 'Silence');
   // Tempo 0 (0CC and Dn) switches the tempo off: a row is as many ticks as the speed says, and Fxx is always a speed.
   const free = !song.tempo;
@@ -1016,20 +1302,35 @@ function convert(m, song, most = 256) {
     return {name: 'Frame ' + hex + (extra ? ' (not in the song)' : ''), rows, frames, speeds, extra};
   });
   if (extra.length) notes.add(extra.length === 1 ? 'one frame that the song never reaches is kept as an extra pattern' : extra.length + ' frames that the song never reaches are kept as extra patterns');
-  const {macros, needed, off} = share(patterns, bank.macros, ids.length, most);
-  return {patterns, macros, needed, off, parts, names: ids.map(c => VOICE_NAMES[m.channels[c]]), loop, count: order.length, voices: ids.length, notes: [...notes], ticks: patterns.slice(0, order.length).reduce((n, p) => n + p.frames.reduce((a, b) => a + b), 0)};
+  const amounts = ids.map(c => m.drawn && isSample(c) ? m.drawn : 1);
+  if (layers > 1) shareVoices(patterns, bank.macros, amounts, layers, 16);
+  else if (amounts.reduce((a, b) => a + b) > 16) amounts.fill(1);
+  const several = layers > 1 || amounts.some(n => n > 1), widest = new Map();
+  if (several) for (const {rows} of patterns) for (const row of rows) row.forEach((cell, v) => {if (cell?.macro) widest.set(cell.macro, Math.max(widest.get(cell.macro) ?? 1, amounts[v]));});
+  let macros, needed, off, result = patterns;
+  for (let room = most; ; room = Math.floor(room * .75)) {
+    if (several) result = structuredClone(patterns);
+    ({macros, needed, off} = share(result, bank.macros, ids.length, room, parts / usual, id => widest.get(id) ?? 1));
+    if (!several) break;
+    macros = spread(result, macros, amounts, loop); if (macros.length <= most || room < 32) break;
+  }
+  // A row lasts 9999 ticks at most, so very slow songs get a slower clock.
+  if (parts > usual && patterns.some(p => p.frames.some(n => n > 9999))) return convert(given, song, {...options, clock: parts / 2});
+  const extraVoices = amounts.reduce((a, b) => a + b) - ids.length;
+  if (layers > 1) notes.add(extraVoices ? extraVoices + (extraVoices === 1 ? ' extra voice makes' : ' extra voices make') + ' waves richer' : 'no voice was left over to make waves richer');
+  return {patterns: result, macros, needed, off, parts, most, names: ids.flatMap((c, v) => Array.from({length: amounts[v]}, (_, k) => VOICE_NAMES[m.channels[c]] + (k ? ' +' + k : ''))), loop, count: order.length, voices: ids.length + extraVoices, notes: [...notes], ticks: result.slice(0, order.length).reduce((n, p) => n + p.frames.reduce((a, b) => a + b), 0)};
 }
 
 // The project of one song, and what was left out in words.
-export function famiTrackerProject(m, number = 0) {
-  const song = m.songs[number], {patterns, macros, loop, count, notes, needed, off, parts, ...result} = convert(m, song);
-  if (macros.length > 256) throw new Error('This song needs ' + needed + ' different macros, and a project holds 256.');
-  if (off > 3) notes.push(needed + ' different sounds share 256 macros, about ' + Math.round(off) + ' cents off');
+export function famiTrackerProject(m, number = 0, options = {}) {
+  const song = m.songs[number], {patterns, macros, loop, count, notes, needed, off, parts, most, ...result} = convert(m, song, options);
+  if (macros.length > most) throw new Error('This song needs ' + needed + ' different macros, and a project holds ' + most + '.');
+  if (off > 3) notes.push(needed + ' different sounds share ' + most + ' macros, about ' + Math.round(off) + ' cents off');
   const playing = patterns.slice(0, count), steady = playing.every(p => new Set(p.speeds).size === 1), tempos = new Set(patterns.flatMap(p => p.speeds.map(s => Number(s.split('/')[1]))));
   const tempo = [...tempos][0], simple = parts === 1 && steady && tempos.size === 1 && m.rate === 60 && tempo >= 32 && tempo <= 255;
   const speeds = playing.map(p => Number(p.speeds[0].split('/')[0])), often = speeds.toSorted((a, b) => speeds.filter(s => s === b).length - speeds.filter(s => s === a).length || speeds.indexOf(a) - speeds.indexOf(b))[0];
   const groove = simple ? often : Math.max(1, Math.round(result.ticks / playing.reduce((n, p) => n + p.rows.length, 0)));
-  const fill = (list, value) => [...list, ...Array(256 - list.length).fill(value)];
+  const fill = (list, value) => [...list, ...Array(Math.max(0, 256 - list.length)).fill(value)];
   const clean = cell => !cell || cell.macro === null && cell.volume === undefined ? null : {base: cell.base, macro: cell.macro, ...(cell.volume === undefined ? {} : {volume: cell.volume})};
   const title = (m.title || 'FamiTracker song') + (m.songs.length > 1 ? ' · ' + (song.name || 'Song ' + (number + 1)) : '');
   const project = {
@@ -1037,7 +1338,8 @@ export function famiTrackerProject(m, number = 0) {
     name: title.slice(0, 80), ...(m.artist ? {artist: m.artist} : {}), subtitle: ((m.artist ? 'By ' + m.artist + ' · ' : '') + 'from FamiTracker').slice(0, 120),
     macros: macros.map(({name, steps, loop, slow}) => ({name, loopstart: loop, loopend: steps.length, rate: 1 / slow, releaseMacro: null,
       pitches: fill(steps.map(s => s[0] & 255), 0), relative: fill(steps.map(s => !s[5]), true), duties: fill(steps.map(s => s[1]), 0), volumes: fill(steps.map(s => s[2]), 255),
-      ...(steps.some(s => s[4] !== null) ? {noiseFreq: fill(steps.map(s => s[4] === null ? 0 : s[4] + 1), 0)} : {}), ...(steps.some(s => s[3]) ? {fine: fill(steps.map(s => s[3] & 255), 0)} : {})})),
+      ...(steps.some(s => s[4] !== null) ? {noiseFreq: fill(steps.map(s => s[4] === null ? 0 : s[4] + 1), 0)} : {}), ...(steps.some(s => s[3]) ? {fine: fill(steps.map(s => s[3] & 255), 0)} : {}),
+      ...(steps.some(s => s[7] || s[8]) ? {phase: fill(steps.map(s => s[7] ?? 0), 0), phaseRelative: fill(steps.map(s => !s[8]), true)} : {})})),
     patterns: patterns.map(p => ({name: p.name, loop: true, loopstart: 0, loopend: p.rows.length, ...(simple || p.frames.every(n => n === groove) ? {} : {frames: p.frames}), rows: p.rows.map(row => row.map(clean))})),
     mixer: result.names.map(name => ({name})), playMode: 'song', songLoop: loop !== null, songLoopStart: loop ?? 0, songOrder: playing.map((_, i) => i),
     ...(simple && speeds.some(s => s !== often) ? {songSlots: speeds.map(s => s === often ? null : {groove: [s]})} : {})
@@ -1049,16 +1351,17 @@ export function famiTrackerProject(m, number = 0) {
 export const fileTitle = name => String(name ?? '').replace(/^.*[\\/]/, '').replace(/(\.(ftm|0cc|dnm))+$/i, '').replaceAll('_', ' ').trim();
 
 // ---- The plugin ----
-// Asked with {api, name, bytes, song}: bytes is the file, song the number of the wanted song if it was asked before.
+// Asked with {api, name, bytes, song, options}: bytes is the file, song the number of the wanted song if it was asked before,
+// options what plugin.json offers, by its ids.
 // Answers {project, notes}, or {songs: [name]} if there are several and none was chosen, or {error}. Plain data only.
-export function answer({api, name, bytes, song}) {
+export function answer({api, name, bytes, song, options}) {
   try {
     if (api !== API) throw new Error('This tracker and the FamiTracker importer do not know each other yet. Reload the page, or update the older one.');
     const module = readFamiTracker(new Uint8Array(bytes));
     module.title ||= fileTitle(name);                                  // many modules have no title of their own
     if (module.songs.length > 1 && song === undefined) return {songs: module.songs.map((s, i) => s.name || 'Song ' + (i + 1))};
     if (!module.songs[song ?? 0]) throw new Error('This module has no such song.');
-    return famiTrackerProject(module, song ?? 0);
+    return famiTrackerProject(module, song ?? 0, options);
   } catch (error) {return {error: error.message};}
 }
 if (typeof WorkerGlobalScope !== 'undefined' && globalThis instanceof WorkerGlobalScope) globalThis.onmessage = event => globalThis.postMessage(answer(event.data));

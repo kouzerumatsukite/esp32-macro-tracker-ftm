@@ -4,7 +4,7 @@ In the tracker, **Open → Import file** takes modules as well as project files.
 
 ## What is converted
 
-- Chips: 2A03, VRC6, VRC7, MMC5, N163 and 5B, NTSC or PAL, also with a custom engine speed. Every channel with notes becomes a voice, in the module's order and with its name in the Mixer. The DPCM channel is a voice too, when its keys have samples: each sample is decoded and followed tick by tick. A sample with a clear pitch, such as a kick, a tom or a bass, becomes a pulse whose first harmonic is as strong as the sample, up to the loudest a voice can be; hiss becomes noise. A sample starts from the level where the one before it stopped. Its notes stay where they were written, because they are keys and not pitches. Speech and chords will not be understood.
+- Chips: 2A03, VRC6, VRC7, MMC5, N163 and 5B, NTSC or PAL, also with a custom engine speed. Every channel with notes becomes a voice, in the module's order and with its name in the Mixer. The DPCM channel is a voice too, when its keys have samples: each sample is decoded and followed tick by tick. A sample with a clear pitch, such as a kick, a tom or a bass, becomes a pulse whose first harmonic is as strong as the sample, up to the loudest a voice can be; hiss becomes noise. A sample starts from the level where the one before it stopped. Its notes stay where they were written, because they are keys and not pitches. Speech and chords will not be understood, except with the expert choice below.
 - N163 wavetables and VRC7 FM voices become pulses. The importer works out the wave that sounds in each tick and takes the pulse whose partials come closest: a sine becomes 50 %, a bright wave a narrow pulse, and a wave that changes becomes a changing duty. An FM voice has both envelopes, feedback, key scaling and all 15 patches of the chip, and it rings on after `---` like the real one. Its slow vibrato is left out.
 - 5B: squares, noise, both at once, and the envelope: a slow one is a fade, a fast one that repeats is a sound of its own.
 - Instruments: volume, arpeggio (absolute, fixed, relative, scheme), pitch, hi-pitch and duty sequences with loop and release points, and 64-step VRC6 saw volumes. An instrument may play on another chip than the one it was made for; its duties are translated the way FamiTracker does it. Modules may still have instruments for VRC7, FDS, N163 or S5B when that chip is switched off: those of N163 and 5B play their sequences, the others a plain tone.
@@ -17,6 +17,15 @@ In the tracker, **Open → Import file** takes modules as well as project files.
 - Speed and tempo: a speed for whole frames becomes the groove or slot grooves. Changes inside a frame, and tempos the tracker does not have, become row lengths.
 
 Files from FamiTracker 0.3.5 on can be opened. Modules with the FDS are refused with a message. If a module has more than 16 channels with notes, those with the fewest notes are left out.
+
+## Expert conversion
+
+Four choices, each of them independent. The usual one changes nothing.
+
+- **Samples as they are.** The song runs at 1920 steps a second (or the fastest multiple of its own clock below that), and the DPCM voice draws the sample: for every half millisecond the importer looks for the piece of a pulse wave, with its pitch, duty, phase and volume, that comes closest. With one voice the error is 10–20 dB below the sample, and most of it lies above 4 kHz; a second voice that draws what is left takes off another 5 dB. It should do for speech as well. It takes about 7 KB per second of sample, or twice that. Other voices keep every step for 32 ticks.
+- **Rich waves.** A channel whose wave is no pulse gets up to four voices: triangle, VRC6 saw, N163 wavetables, VRC7, fast 5B envelopes, and the short noise mode, which is a tone and becomes one. Their pulses have the same pitch, and duties, volumes and phases that add up to the partials of the wave. The third partial of a triangle is at −19 dB; a square has it at −9.5, two pulses at −12, three at −16. Voices are handed out while there are any of the 16 left, first to what is heard most. The phases are only set after silence or with a new note of a chip that does the same; slides and volume changes move on without a click.
+- **Envelopes with 8 steps per tick.** For VRC7 and 5B, which move by themselves between the ticks. The song runs at 480 Hz or more.
+- **Up to 1024 macros**, so that hardly anything has to be shared. The other choices need it and switch it on.
 
 ## How
 
@@ -36,7 +45,7 @@ Effects and sequences work on the same period, effects first, and a few results 
 - PWM has no triangle or saw wave. The triangle becomes a square, the saw a pulse whose harmonics come closest, both at about the same loudness.
 - VRC7, N163 and 5B can be much louder than a 2A03. In such songs the loudest moment decides what a full macro volume is, so the balance stays and the 2A03 gets smaller numbers. On VRC7 and 5B the volume column shows how loud the sound is, because their own volumes are decibels.
 - Every voice is as loud as in FamiTracker's mixer, within about 1 dB: VRC6 and MMC5 a little louder than the 2A03 pulses, and the noise pushed down by the triangle and the samples, which share its output.
-- Noise above 32 kHz is played at 32 kHz and quieter. The short, metallic noise mode is played as ordinary noise.
+- Noise above 32 kHz is played at 32 kHz and quieter. The short, metallic noise mode is played as ordinary noise, except with rich waves.
 - After a loop, FamiTracker keeps effects from the end of the song (such as Pxx) that the first pass did not have. Here every pass sounds like the first.
 
-Tests: `tests/driver.mjs` and `tests/chips.mjs` play random songs and compare every tick with what Dn-FamiTracker's own code wrote to the chips, and the FM patches with emu2413. `tests/import.mjs` builds modules byte by byte, converts them and plays the projects in the tracker.
+Tests: `tests/driver.mjs` and `tests/chips.mjs` play random songs and compare every tick with what Dn-FamiTracker's own code wrote to the chips, and the FM patches with emu2413. `tests/import.mjs` builds modules byte by byte, converts them and plays the projects in the tracker, and so does `tests/expert.mjs` for the expert conversion.

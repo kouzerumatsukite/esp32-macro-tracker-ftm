@@ -4,6 +4,10 @@ A plugin for [ESP32 Macro Tracker](https://kouzerumatsukite.github.io/esp32-macr
 
 **[Open the importer's own page](https://kouzerumatsukite.github.io/esp32-macro-tracker-ftm/)** to convert a module without the tracker.
 
+## Expert conversion
+
+The usual conversion gives a small project with one voice per channel. In the tracker, **Open → Expert conversion** has more, all of it off until you choose it: drum samples as they are, richer waves from up to four voices, and finer envelopes. What they do is in [docs/conversion.md](docs/conversion.md#expert-conversion). It needs a tracker with [huge macros](https://github.com/kouzerumatsukite/esp32-macro-tracker/blob/main/docs/huge-macros.md); an older one just does not show the choices.
+
 ## How the tracker finds it
 
 The tracker looks for `plugin.json` in the folder `esp32-macro-tracker-ftm` next to its own, so both only have to be on the same GitHub Pages account:
@@ -23,7 +27,7 @@ The two are separate programs. The tracker starts `importer.mjs` in a Web Worker
 - `plugin.json` — what the tracker needs to know
 - `index.html` — the page for converting without the tracker
 - `examples/` — songs that were made in FamiTracker, as project files. The tracker shows them in Examples while this plugin is there
-- `tools/convert.mjs` — `node tools/convert.mjs MODULE.ftm OUT.esptm [song number]`
+- `tools/convert.mjs` — `node tools/convert.mjs MODULE.ftm OUT.esptm [song number] [samples=wave layers=3 steps=fine macros=many]`
 - `docs/conversion.md` — what is converted, and how
 - `tests/` — `driver.mjs` and `chips.mjs` compare the driver with recordings of the real one; the others need a clone of the tracker next to this one, or `TRACKER=/path/to/esp32-macro-tracker`
 
