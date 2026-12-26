@@ -49,3 +49,9 @@ Effects and sequences work on the same period, effects first, and a few results 
 - After a loop, FamiTracker keeps effects from the end of the song (such as Pxx) that the first pass did not have. Here every pass sounds like the first.
 
 Tests: `tests/driver.mjs` and `tests/chips.mjs` play random songs and compare every tick with what Dn-FamiTracker's own code wrote to the chips, and the FM patches with emu2413. `tests/import.mjs` builds modules byte by byte, converts them and plays the projects in the tracker, and so does `tests/expert.mjs` for the expert conversion.
+
+## Import limits
+
+Expert conversion can generate macros with up to 16,384 steps and a bank of up to 1,024 macros. Those projects require a tracker version that supports both larger limits. Use the ordinary conversion choices with older trackers.
+
+The importer rejects malformed or duplicate blocks, out-of-range indices, input modules over 16 MiB, and excessively expensive conversions rather than accepting truncated or unbounded data. The standalone web converter also cancels a previous conversion when a new file is opened and times out stalled workers (one minute for ordinary options, five minutes for expert options).

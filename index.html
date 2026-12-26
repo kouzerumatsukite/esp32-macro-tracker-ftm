@@ -49,12 +49,20 @@
 <script type="module">
   const result = document.getElementById('result'), drop = document.getElementById('drop'), file = document.getElementById('file');
   const make = (tag, text, className) => {const node = document.createElement(tag); if (text) node.textContent = text; if (className) node.className = className; return node;};
+  let request = 0, running = null, downloadUrl = null;
   function ask(name, bytes, song) {
     return new Promise((resolve, reject) => {
       const worker = new Worker('importer.mjs', {type: 'module'});
-      worker.onmessage = event => {worker.terminate(); event.data.error ? reject(new Error(event.data.error)) : resolve(event.data);};
-      worker.onerror = () => {worker.terminate(); reject(new Error('The converter did not start. Reload the page and try again.'));};
-      worker.postMessage({api: 1, name, bytes, song, options: Object.fromEntries([...document.querySelectorAll('#expert select')].map(select => [select.name, select.value]))});
+      const selects = [...document.querySelectorAll('#expert select')], options = Object.fromEntries(selects.map(select => [select.name, select.value]));
+      let done = false, timer;
+      const finish = (fn, value) => {if (done) return; done = true; clearTimeout(timer); worker.terminate(); if (running === cancel) running = null; fn(value);};
+      const cancel = () => finish(reject, new Error('Conversion cancelled.'));
+      running = cancel;
+      worker.onmessage = event => event.data.error ? finish(reject, new Error(event.data.error)) : finish(resolve, event.data);
+      worker.onerror = () => finish(reject, new Error('The converter did not start. Reload the page and try again.'));
+      worker.onmessageerror = () => finish(reject, new Error('The converter returned an unreadable result.'));
+      timer = setTimeout(() => finish(reject, new Error('Conversion timed out. Try fewer expert options or a smaller module.')), selects.some(s => s.selectedIndex > 0) ? 300000 : 60000);
+      try {worker.postMessage({api: 1, name, bytes, song, options});} catch (error) {finish(reject, error);}
     });
   }
   fetch('plugin.json').then(reply => reply.json()).then(({options}) => {
@@ -65,20 +73,31 @@
     }
     expert.hidden = false;
   }).catch(() => {});
-  async function convert(name, bytes, song) {
+  async function convert(name, bytes, song, token = ++request) {
+    running?.();
+    if (downloadUrl) {URL.revokeObjectURL(downloadUrl); downloadUrl = null;}
     result.replaceChildren(make('p', 'Converting ' + name + '…'));
     try {
       const {songs, project, notes} = await ask(name, bytes, song);
+      if (token !== request) return;
       if (songs) {
         result.replaceChildren(make('p', 'This module has several songs. Which one?'), ...songs.map((title, i) => {const button = make('button', title, 'button'); button.onclick = () => convert(name, bytes, i); return button;}));
         return;
       }
-      const link = make('a', 'Save project file', 'button'); link.href = URL.createObjectURL(new Blob([JSON.stringify(project)], {type: 'application/octet-stream'})); link.download = name.replace(/\.[^.]*$/, '') + '.esptm';
+      const link = make('a', 'Save project file', 'button'); link.href = downloadUrl = URL.createObjectURL(new Blob([JSON.stringify(project)], {type: 'application/octet-stream'})); link.download = name.replace(/\.[^.]*$/, '') + '.esptm';
       const list = make('ul'); list.append(...notes.map(note => make('li', note[0].toUpperCase() + note.slice(1) + '.')));
       result.replaceChildren(make('p', project.name + ' · ' + project.voiceCount + ' voices, ' + project.macros.length + ' macros'), ...(notes.length ? [list] : []), link);
-    } catch (error) {result.replaceChildren(make('p', error.message, 'error'));}
+    } catch (error) {if (token === request) result.replaceChildren(make('p', error.message, 'error'));}
   }
-  const take = async chosen => {if (chosen) convert(chosen.name, await chosen.arrayBuffer());};
+  const take = async chosen => {
+    if (!chosen) return;
+    const token = ++request; running?.();
+    try {
+      if (chosen.size > 16 * 1024 * 1024) throw new Error('This FamiTracker module is larger than 16 MiB.');
+      const bytes = await chosen.arrayBuffer();
+      if (token === request) convert(chosen.name, bytes, undefined, token);
+    } catch (error) {if (token === request) result.replaceChildren(make('p', error.message, 'error'));}
+  };
   file.addEventListener('change', () => {take(file.files[0]); file.value = '';});
   for (const type of ['dragenter', 'dragover']) document.addEventListener(type, event => {event.preventDefault(); drop.classList.add('over');});
   for (const type of ['dragleave', 'drop']) document.addEventListener(type, () => drop.classList.remove('over'));
