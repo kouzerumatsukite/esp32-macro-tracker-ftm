@@ -1,0 +1,43 @@
+{
+  "macroTrackerPlugin": 1,
+  "kind": "importer",
+  "id": "esp32-macro-tracker-ftm",
+  "name": "FamiTracker importer",
+  "version": "1.0.0",
+  "extensions": [
+    ".ftm",
+    ".0cc",
+    ".dnm"
+  ],
+  "worker": "importer.mjs",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/kouzerumatsukite/esp32-macro-tracker-ftm",
+  "examples": [
+    {
+      "id": "tsukite-the-bananafox",
+      "title": "Tsukite the Bananafox",
+      "creator": "Kouzerumatsukite",
+      "added": "2026-12-26T08:45:00+08:00",
+      "description": "By Kouzerumatsukite · the long version of his FamiTracker theme for NES, VRC6 and MMC5, drum samples included. White keys only.",
+      "meta": [
+        "10 voices",
+        "30 patterns",
+        "Fine pitch"
+      ],
+      "file": "examples/tsukite-the-bananafox.json"
+    },
+    {
+      "id": "adventures-began",
+      "title": "Adventure's Began",
+      "creator": "Kouzerumatsukite",
+      "added": "2026-12-26T14:45:00+08:00",
+      "description": "By Kouzerumatsukite · a 2023 tune from 0CC-FamiTracker for the NES and MMC5, bright and quick, in E major.",
+      "meta": [
+        "6 voices",
+        "121 macros",
+        "Fine pitch"
+      ],
+      "file": "examples/adventures-began.json"
+    }
+  ]
+}

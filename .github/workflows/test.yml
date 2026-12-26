@@ -1,0 +1,28 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: esp32-macro-tracker-ftm
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          repository: kouzerumatsukite/esp32-macro-tracker
+          path: esp32-macro-tracker
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.mjs
+        working-directory: esp32-macro-tracker-ftm

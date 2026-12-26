@@ -1,0 +1,1897 @@
+{
+  "schema": 3,
+  "voiceCount": 6,
+  "timingHz": 60,
+  "framesPerRow": 5,
+  "groove": [5],
+  "tempo": 150,
+  "autoMacro": true,
+  "artist": "Kouzerumatsukite",
+  "subtitle": "By Kouzerumatsukite · 2023, from the 0CC-FamiTracker original",
+  "mixer": [
+    {"name":"Pulse 1"},
+    {"name":"Pulse 2"},
+    {"name":"Triangle"},
+    {"name":"Noise"},
+    {"name":"MMC5 pulse 1"},
+    {"name":"MMC5 pulse 2"}
+  ],
+  "songOrder": [0,1,2,3,4,5,6,7],
+  "songLoop": true,
+  "songLoopStart": 0,
+  "playMode": "song",
+  "macroKeys": [0,1,2,3,4,5,6,7,8,9],
+  "name": "Adventure's Began",
+  "noiseTop": 32000,
+  "notes": "# What it is\nA song by Kouzerumatsukite from 2023, made in 0CC-FamiTracker for the pulses, triangle and noise of the NES and the two extra pulses of the MMC5. Quick and bright, in E major at 180 bpm, and it loops.\n\n# Listen along\n0:00 The tune, low and calm, over long chords.\n0:10 It gets restless, with more small notes in between.\n0:21 The same road an octave higher. Now the tune bends, slides and trembles.\n0:32 Short calls on one note, with little run-ups between them.\n0:37 The calls again. This time they end in long, low notes, and back to the start.\n\n# Listen for\nA quick D natural in the higher part, which does not belong to E major and sounds a little cheeky. The chords are held by three quiet pulses that lean back and forth between E major and F sharp minor.\n\n# The story\nOnly Kouzy knows it. Press Edit and write it here.",
+  "macros": [
+    {
+      "name": "Silence",
+      "loopstart": 0,
+      "loopend": 1,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":0,"duty":0,"volume":0,"noise":null}
+    },
+    {
+      "name": "Lead 2 · pulse 50%",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":1,"duty":1,"volume":1,"noise":null,"fine":0}
+    },
+    {
+      "name": "Lead · pulse 25% slide fade",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":2,"duty":2,"volume":2,"noise":null,"fine":1}
+    },
+    {
+      "name": "New instrument · triangle",
+      "loopstart": 0,
+      "loopend": 1,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":3,"duty":3,"volume":3,"noise":null,"fine":2}
+    },
+    {
+      "name": "Lead · pulse 25% slide fade 2",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":4,"duty":4,"volume":4,"noise":null,"fine":3}
+    },
+    {
+      "name": "Lead · pulse 25% slide fade 3",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":5,"duty":5,"volume":5,"noise":null,"fine":4}
+    },
+    {
+      "name": "New instrument · noise",
+      "loopstart": 6,
+      "loopend": 7,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":6,"duty":6,"volume":6,"noise":0}
+    },
+    {
+      "name": "Lead · pulse 50%",
+      "loopstart": 0,
+      "loopend": 1,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":7,"duty":7,"volume":7,"noise":null,"fine":5}
+    },
+    {
+      "name": "Lead 2 · pulse 50% 2",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":8,"duty":8,"volume":8,"noise":null,"fine":6}
+    },
+    {
+      "name": "Lead · pulse 25%",
+      "loopstart": 0,
+      "loopend": 1,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":9,"duty":9,"volume":9,"noise":null,"fine":7}
+    },
+    {
+      "name": "Lead · pulse 25% 2",
+      "loopstart": 0,
+      "loopend": 1,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":10,"duty":10,"volume":10,"noise":null,"fine":8}
+    },
+    {
+      "name": "Lead 2 · pulse 50% fade",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":11,"duty":11,"volume":11,"noise":null,"fine":9}
+    },
+    {
+      "name": "Lead · triangle",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":12,"duty":12,"volume":12,"noise":null,"fine":10}
+    },
+    {
+      "name": "Lead 2 · pulse 50% vibrato",
+      "loopstart": 0,
+      "loopend": 8,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":13,"duty":13,"volume":13,"noise":null,"fine":11}
+    },
+    {
+      "name": "Lead 2 · pulse 50% slide fade",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":14,"duty":14,"volume":14,"noise":null,"fine":12}
+    },
+    {
+      "name": "Lead · pulse 13%",
+      "loopstart": 0,
+      "loopend": 1,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":15,"duty":15,"volume":15,"noise":null,"fine":13}
+    },
+    {
+      "name": "Lead · triangle 2",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":16,"duty":16,"volume":16,"noise":null,"fine":14}
+    },
+    {
+      "name": "Lead 2 · pulse 50% fade 2",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":17,"duty":17,"volume":17,"noise":null,"fine":15}
+    },
+    {
+      "name": "Lead · pulse 13% slide fade",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":18,"duty":18,"volume":18,"noise":null,"fine":16}
+    },
+    {
+      "name": "Lead · pulse 13% slide fade 2",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":19,"duty":19,"volume":19,"noise":null,"fine":17}
+    },
+    {
+      "name": "Lead · pulse 13% slide fade 3",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":20,"duty":20,"volume":20,"noise":null,"fine":18}
+    },
+    {
+      "name": "Lead 2 · pulse 50% vibrato 2",
+      "loopstart": 0,
+      "loopend": 8,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":21,"duty":21,"volume":21,"noise":null,"fine":19}
+    },
+    {
+      "name": "New instrument · triangle 2",
+      "loopstart": 0,
+      "loopend": 1,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":22,"duty":22,"volume":22,"noise":null,"fine":20}
+    },
+    {
+      "name": "Lead · pulse 13% slide fade 4",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":23,"duty":23,"volume":23,"noise":null,"fine":21}
+    },
+    {
+      "name": "Lead · pulse 13% slide fade 5",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":24,"duty":24,"volume":24,"noise":null,"fine":22}
+    },
+    {
+      "name": "Lead · pulse 13% slide fade 6",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":25,"duty":25,"volume":25,"noise":null,"fine":23}
+    },
+    {
+      "name": "Lead 2 · pulse 50% fade 3",
+      "loopstart": 7,
+      "loopend": 8,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":26,"duty":26,"volume":26,"noise":null,"fine":24}
+    },
+    {
+      "name": "Lead 2 · pulse 50% vibrato 3",
+      "loopstart": 0,
+      "loopend": 8,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":27,"duty":27,"volume":27,"noise":null,"fine":25}
+    },
+    {
+      "name": "Lead 2 · pulse 50% 3",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":28,"duty":28,"volume":28,"noise":null,"fine":26}
+    },
+    {
+      "name": "Lead 2 · pulse 50% fade 4",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":29,"duty":29,"volume":29,"noise":null,"fine":27}
+    },
+    {
+      "name": "Lead 2 · pulse 50% vibrato 4",
+      "loopstart": 0,
+      "loopend": 8,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":30,"duty":30,"volume":30,"noise":null,"fine":28}
+    },
+    {
+      "name": "Lead 2 · pulse 50% vibrato 5",
+      "loopstart": 0,
+      "loopend": 8,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":31,"duty":31,"volume":31,"noise":null,"fine":29}
+    },
+    {
+      "name": "Lead 2 · pulse 50% slide",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":32,"duty":32,"volume":32,"noise":null,"fine":30}
+    },
+    {
+      "name": "Lead 2 · pulse 50% fade 5",
+      "loopstart": 7,
+      "loopend": 8,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":33,"duty":33,"volume":33,"noise":null,"fine":31}
+    },
+    {
+      "name": "Lead 2 · pulse 50% fade 6",
+      "loopstart": 7,
+      "loopend": 8,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":34,"duty":34,"volume":34,"noise":null,"fine":32}
+    },
+    {
+      "name": "Lead · pulse 25% slide fade 4",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":35,"duty":35,"volume":35,"noise":null,"fine":33}
+    },
+    {
+      "name": "Lead · pulse 25% slide fade 5",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":36,"duty":36,"volume":36,"noise":null,"fine":34}
+    },
+    {
+      "name": "Lead · pulse 25% slide fade 6",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":37,"duty":37,"volume":37,"noise":null,"fine":35}
+    },
+    {
+      "name": "Lead · pulse 50% 2",
+      "loopstart": 0,
+      "loopend": 1,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":38,"duty":38,"volume":38,"noise":null,"fine":36}
+    },
+    {
+      "name": "Lead · pulse 50% 3",
+      "loopstart": 0,
+      "loopend": 1,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":39,"duty":39,"volume":39,"noise":null,"fine":37}
+    },
+    {
+      "name": "Lead · pulse 50% 4",
+      "loopstart": 0,
+      "loopend": 1,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":40,"duty":40,"volume":40,"noise":null,"fine":38}
+    },
+    {
+      "name": "Lead · pulse 25% 3",
+      "loopstart": 0,
+      "loopend": 1,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":41,"duty":41,"volume":41,"noise":null,"fine":39}
+    },
+    {
+      "name": "Lead · pulse 25% 4",
+      "loopstart": 0,
+      "loopend": 1,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":42,"duty":42,"volume":42,"noise":null,"fine":40}
+    },
+    {
+      "name": "Lead 2 · pulse 50% slide fade 2",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":43,"duty":43,"volume":43,"noise":null,"fine":41}
+    },
+    {
+      "name": "Lead · pulse 13% 2",
+      "loopstart": 0,
+      "loopend": 1,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":44,"duty":44,"volume":44,"noise":null,"fine":42}
+    },
+    {
+      "name": "Lead · pulse 13% 3",
+      "loopstart": 0,
+      "loopend": 1,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":45,"duty":45,"volume":45,"noise":null,"fine":43}
+    },
+    {
+      "name": "Lead 2 · pulse 50% vibrato 6",
+      "loopstart": 0,
+      "loopend": 8,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":46,"duty":46,"volume":46,"noise":null,"fine":44}
+    },
+    {
+      "name": "Lead 2 · pulse 50% vibrato 7",
+      "loopstart": 1,
+      "loopend": 9,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":47,"duty":47,"volume":47,"noise":null,"fine":45}
+    },
+    {
+      "name": "Lead 2 · pulse 50% slide fade 3",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":48,"duty":48,"volume":48,"noise":null,"fine":46}
+    },
+    {
+      "name": "Lead 2 · pulse 50% vibrato 8",
+      "loopstart": 4,
+      "loopend": 12,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":49,"duty":49,"volume":49,"noise":null,"fine":47}
+    },
+    {
+      "name": "Lead · pulse 13% slide fade 7",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":50,"duty":50,"volume":50,"noise":null,"fine":48}
+    },
+    {
+      "name": "Lead · pulse 13% slide fade 8",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":51,"duty":51,"volume":51,"noise":null,"fine":49}
+    },
+    {
+      "name": "Lead · pulse 13% slide fade 9",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":52,"duty":52,"volume":52,"noise":null,"fine":50}
+    },
+    {
+      "name": "Lead 2 · pulse 50% slide 2",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":53,"duty":53,"volume":53,"noise":null,"fine":51}
+    },
+    {
+      "name": "Lead 2 · pulse 50% vibrato 9",
+      "loopstart": 0,
+      "loopend": 8,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":54,"duty":54,"volume":54,"noise":null,"fine":52}
+    },
+    {
+      "name": "Lead 2 · pulse 50% slide fade 4",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":55,"duty":55,"volume":55,"noise":null,"fine":53}
+    },
+    {
+      "name": "Lead 2 · pulse 50% slide 3",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":56,"duty":56,"volume":56,"noise":null,"fine":54}
+    },
+    {
+      "name": "Lead 2 · pulse 50% vibrato 10",
+      "loopstart": 0,
+      "loopend": 8,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":57,"duty":57,"volume":57,"noise":null,"fine":55}
+    },
+    {
+      "name": "Lead 2 · pulse 50% slide fade 5",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":58,"duty":58,"volume":58,"noise":null,"fine":56}
+    },
+    {
+      "name": "Lead 2 · pulse 50% vibrato 11",
+      "loopstart": 0,
+      "loopend": 8,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":59,"duty":59,"volume":59,"noise":null,"fine":57}
+    },
+    {
+      "name": "Lead 2 · pulse 50% vibrato 12",
+      "loopstart": 4,
+      "loopend": 12,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":60,"duty":60,"volume":60,"noise":null,"fine":58}
+    },
+    {
+      "name": "Lead 2 · pulse 50% slide 4",
+      "loopstart": 2,
+      "loopend": 3,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":61,"duty":61,"volume":61,"noise":null,"fine":59}
+    },
+    {
+      "name": "Lead 2 · pulse 50% slide 5",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":62,"duty":62,"volume":62,"noise":null,"fine":60}
+    },
+    {
+      "name": "Lead · pulse 25% slide fade 7",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":63,"duty":63,"volume":63,"noise":null,"fine":61}
+    },
+    {
+      "name": "Lead · pulse 25% slide fade 8",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":64,"duty":64,"volume":64,"noise":null,"fine":62}
+    },
+    {
+      "name": "Lead · pulse 25% slide fade 9",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":65,"duty":65,"volume":65,"noise":null,"fine":63}
+    },
+    {
+      "name": "Lead · pulse 50% vibrato fade",
+      "loopstart": 1,
+      "loopend": 33,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":66,"duty":66,"volume":66,"noise":null,"fine":64}
+    },
+    {
+      "name": "Lead · pulse 50% slide fade",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":67,"duty":67,"volume":67,"noise":null,"fine":65}
+    },
+    {
+      "name": "Lead · pulse 50% slide fade 2",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":68,"duty":68,"volume":68,"noise":null,"fine":66}
+    },
+    {
+      "name": "Lead · pulse 50% vibrato",
+      "loopstart": 0,
+      "loopend": 32,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":69,"duty":69,"volume":69,"noise":null,"fine":67}
+    },
+    {
+      "name": "Lead · pulse 50% fade",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":70,"duty":70,"volume":70,"noise":null,"fine":68}
+    },
+    {
+      "name": "Lead · pulse 25% fade",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":71,"duty":71,"volume":71,"noise":null,"fine":69}
+    },
+    {
+      "name": "Lead · pulse 25% slide",
+      "loopstart": 5,
+      "loopend": 6,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":72,"duty":72,"volume":72,"noise":null,"fine":70}
+    },
+    {
+      "name": "Lead · pulse 50% slide fade 3",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":73,"duty":73,"volume":73,"noise":null,"fine":71}
+    },
+    {
+      "name": "Lead · pulse 50% slide fade 4",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":74,"duty":74,"volume":74,"noise":null,"fine":72}
+    },
+    {
+      "name": "Lead · pulse 13% slide",
+      "loopstart": 9,
+      "loopend": 10,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":75,"duty":75,"volume":75,"noise":null,"fine":73}
+    },
+    {
+      "name": "Lead · pulse 25% vibrato",
+      "loopstart": 0,
+      "loopend": 32,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":76,"duty":76,"volume":76,"noise":null,"fine":74}
+    },
+    {
+      "name": "Lead · pulse 25% vibrato 2",
+      "loopstart": 0,
+      "loopend": 32,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":77,"duty":77,"volume":77,"noise":null,"fine":75}
+    },
+    {
+      "name": "Lead · pulse 50% vibrato 2",
+      "loopstart": 3,
+      "loopend": 35,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":78,"duty":78,"volume":78,"noise":null,"fine":76}
+    },
+    {
+      "name": "Lead · pulse 50% vibrato 3",
+      "loopstart": 0,
+      "loopend": 32,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":79,"duty":79,"volume":79,"noise":null,"fine":77}
+    },
+    {
+      "name": "Lead · pulse 50% vibrato fade 2",
+      "loopstart": 1,
+      "loopend": 33,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":80,"duty":80,"volume":80,"noise":null,"fine":78}
+    },
+    {
+      "name": "Lead · pulse 50% vibrato 4",
+      "loopstart": 0,
+      "loopend": 32,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":81,"duty":81,"volume":81,"noise":null,"fine":79}
+    },
+    {
+      "name": "Lead · pulse 13% slide fade 10",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":82,"duty":82,"volume":82,"noise":null,"fine":80}
+    },
+    {
+      "name": "Lead · pulse 50% slide fade 5",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":83,"duty":83,"volume":83,"noise":null,"fine":81}
+    },
+    {
+      "name": "Lead · pulse 50% vibrato 5",
+      "loopstart": 0,
+      "loopend": 32,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":84,"duty":84,"volume":84,"noise":null,"fine":82}
+    },
+    {
+      "name": "Lead · pulse 50% vibrato 6",
+      "loopstart": 0,
+      "loopend": 32,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":85,"duty":85,"volume":85,"noise":null,"fine":83}
+    },
+    {
+      "name": "Lead · pulse 25% vibrato 3",
+      "loopstart": 0,
+      "loopend": 32,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":86,"duty":86,"volume":86,"noise":null,"fine":84}
+    },
+    {
+      "name": "Lead · pulse 25% slide fade 10",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":87,"duty":87,"volume":87,"noise":null,"fine":85}
+    },
+    {
+      "name": "Lead · pulse 50% vibrato fade 3",
+      "loopstart": 1,
+      "loopend": 33,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":88,"duty":88,"volume":88,"noise":null,"fine":86}
+    },
+    {
+      "name": "Lead · pulse 50% slide fade 6",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":89,"duty":89,"volume":89,"noise":null,"fine":87}
+    },
+    {
+      "name": "Lead · pulse 25% vibrato 4",
+      "loopstart": 4,
+      "loopend": 36,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":90,"duty":90,"volume":90,"noise":null,"fine":88}
+    },
+    {
+      "name": "Lead · pulse 25% vibrato fade",
+      "loopstart": 1,
+      "loopend": 33,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":91,"duty":91,"volume":91,"noise":null,"fine":89}
+    },
+    {
+      "name": "Lead · pulse 50% slide fade 7",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":92,"duty":92,"volume":92,"noise":null,"fine":90}
+    },
+    {
+      "name": "Lead · pulse 50% vibrato fade 4",
+      "loopstart": 1,
+      "loopend": 33,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":93,"duty":93,"volume":93,"noise":null,"fine":91}
+    },
+    {
+      "name": "Lead · pulse 50% slide fade 8",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":94,"duty":94,"volume":94,"noise":null,"fine":92}
+    },
+    {
+      "name": "Lead · pulse 50% 5",
+      "loopstart": 0,
+      "loopend": 1,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":95,"duty":95,"volume":95,"noise":null,"fine":93}
+    },
+    {
+      "name": "Lead · pulse 25% slide 2",
+      "loopstart": 3,
+      "loopend": 4,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":96,"duty":96,"volume":96,"noise":null,"fine":94}
+    },
+    {
+      "name": "Lead · pulse 50% vibrato 7",
+      "loopstart": 0,
+      "loopend": 8,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":97,"duty":97,"volume":97,"noise":null,"fine":95}
+    },
+    {
+      "name": "Lead · pulse 50% slide fade 9",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":98,"duty":98,"volume":98,"noise":null,"fine":96}
+    },
+    {
+      "name": "Lead · pulse fade",
+      "loopstart": 8,
+      "loopend": 9,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":99,"duty":99,"volume":99,"noise":null,"fine":97}
+    },
+    {
+      "name": "Lead · pulse 25% vibrato fade 2",
+      "loopstart": 1,
+      "loopend": 9,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":100,"duty":100,"volume":100,"noise":null,"fine":98}
+    },
+    {
+      "name": "Lead · pulse 50% vibrato 8",
+      "loopstart": 0,
+      "loopend": 8,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":101,"duty":101,"volume":101,"noise":null,"fine":99}
+    },
+    {
+      "name": "Lead · pulse 50% slide fade 10",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":102,"duty":102,"volume":102,"noise":null,"fine":100}
+    },
+    {
+      "name": "Lead · pulse 25% slide 3",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":103,"duty":103,"volume":103,"noise":null,"fine":101}
+    },
+    {
+      "name": "Lead · pulse 25% vibrato fade 3",
+      "loopstart": 1,
+      "loopend": 33,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":104,"duty":104,"volume":104,"noise":null,"fine":102}
+    },
+    {
+      "name": "Lead · pulse 25% fade 2",
+      "loopstart": 5,
+      "loopend": 6,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":105,"duty":105,"volume":105,"noise":null,"fine":103}
+    },
+    {
+      "name": "Lead · pulse 50% vibrato 9",
+      "loopstart": 0,
+      "loopend": 32,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":106,"duty":106,"volume":106,"noise":null,"fine":104}
+    },
+    {
+      "name": "Lead · pulse 50% slide fade 11",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":107,"duty":107,"volume":107,"noise":null,"fine":105}
+    },
+    {
+      "name": "Lead · pulse 25% vibrato fade 4",
+      "loopstart": 1,
+      "loopend": 33,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":108,"duty":108,"volume":108,"noise":null,"fine":106}
+    },
+    {
+      "name": "Lead · pulse 50% vibrato 10",
+      "loopstart": 0,
+      "loopend": 32,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":109,"duty":109,"volume":109,"noise":null,"fine":107}
+    },
+    {
+      "name": "Lead · pulse 50% slide fade 12",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":110,"duty":110,"volume":110,"noise":null,"fine":108}
+    },
+    {
+      "name": "Lead · pulse 50% fade 2",
+      "loopstart": 7,
+      "loopend": 8,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":111,"duty":111,"volume":111,"noise":null,"fine":109}
+    },
+    {
+      "name": "Lead · pulse 50% fade 3",
+      "loopstart": 5,
+      "loopend": 6,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":112,"duty":112,"volume":112,"noise":null,"fine":110}
+    },
+    {
+      "name": "Lead · pulse 25% vibrato 5",
+      "loopstart": 0,
+      "loopend": 32,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":113,"duty":113,"volume":113,"noise":null,"fine":111}
+    },
+    {
+      "name": "Lead · pulse 50% vibrato 11",
+      "loopstart": 0,
+      "loopend": 32,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":114,"duty":114,"volume":114,"noise":null,"fine":112}
+    },
+    {
+      "name": "Lead · pulse 13% vibrato",
+      "loopstart": 0,
+      "loopend": 32,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":115,"duty":115,"volume":115,"noise":null,"fine":113}
+    },
+    {
+      "name": "Lead · pulse 50% slide fade 13",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":116,"duty":116,"volume":116,"noise":null,"fine":114}
+    },
+    {
+      "name": "Lead · pulse 25% slide fade 11",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":117,"duty":117,"volume":117,"noise":null,"fine":115}
+    },
+    {
+      "name": "Lead · pulse 13% slide fade 11",
+      "loopstart": 1,
+      "loopend": 2,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":118,"duty":118,"volume":118,"noise":null,"fine":116}
+    },
+    {
+      "name": "Lead · pulse 25% fade 3",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":119,"duty":119,"volume":119,"noise":null,"fine":117}
+    },
+    {
+      "name": "Lead · pulse 13% fade",
+      "loopstart": 4,
+      "loopend": 5,
+      "releaseMacro": null,
+      "rate": 1,
+      "components": {"pitch":120,"duty":120,"volume":120,"noise":null,"fine":118}
+    }
+  ],
+  "macroComponents": {
+    "pitch": [
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[1,2,1,0,255,254,255,0],"relative":[1]},
+      {"pitches":[1,0,255,254,0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[1,2,1,0,255,254,255,0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[1,1,1,0,255,255,255,0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[2,3,2,0,254,253,254,0],"relative":[1]},
+      {"pitches":[2,3,2,0,254,254,254,0],"relative":[1]},
+      {"pitches":[4,4,4,0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[2,0,254,253,0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[2,2,2,0,254,254,255,0],"relative":[1]},
+      {"pitches":[1,1,1,0,0,255,0,0,1,0],"relative":[1]},
+      {"pitches":[1,0,0,255,0],"relative":[1]},
+      {"pitches":[0,0,0,1,0,255,255,255,0,1,1,1,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[8,8,8,0],"relative":[1]},
+      {"pitches":[1,1,1,0,255,255,255,0],"relative":[1]},
+      {"pitches":[0,1,1,1,0],"relative":[1]},
+      {"pitches":[12,12,12,0],"relative":[1]},
+      {"pitches":[3,4,3,0,253,252,254,0],"relative":[1]},
+      {"pitches":[3,0,253,252,0],"relative":[1]},
+      {"pitches":[3,4,2,0,254,253,254,0],"relative":[1]},
+      {"pitches":[237,238,240,3,5,3,0,253,252,253,0,3,0],"relative":[1]},
+      {"pitches":[5,2,0],"relative":[1]},
+      {"pitches":[8,8,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {
+        "pitches": [253,1,1,1,0,255,255,255,255,255,0,1,1,1,0,0,255,255,255,255,0,0,1,1,1,0,0,255,255,255,255,0,1,0],
+        "relative": [1]
+      },
+      {"pitches":[0,1,1,1,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {
+        "pitches": [1,2,2,2,0,255,254,253,254,255,0,2,2,2,1,0,255,253,253,254,0,1,2,2,2,1,255,254,253,253,255,0],
+        "relative": [1]
+      },
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[248,248,248,248,252,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[4,3,3,2,2,2,1,1,1,0],"relative":[1]},
+      {"pitches":[1,1,1,1,0,0,255,255,255,0,0,1,1,1,0,0,0,255,255,0,0,0,1,1,1,0,0,0,255,255,0],"relative":[1]},
+      {
+        "pitches": [0,1,2,2,1,0,255,254,254,255,0,1,2,2,2,1,0,255,254,254,255,0,1,2,2,1,0,0,255,254,255,0],
+        "relative": [1]
+      },
+      {
+        "pitches": [
+          255, 254, 250, 254, 255, 0, 1, 2, 2, 1, 0, 255, 254, 254, 254, 0, 1, 2, 2, 2, 1, 0, 254, 254, 254,
+          255, 0, 1, 2, 2, 1, 0, 255, 254, 254, 0
+        ],
+        "relative": [1]
+      },
+      {
+        "pitches": [2,3,3,2,0,255,253,253,253,255,0,3,3,3,1,0,254,253,253,254,0,1,3,3,3,1,0,253,253,253,254,0],
+        "relative": [1]
+      },
+      {
+        "pitches": [252,0,1,1,1,1,0,255,255,255,255,255,0,1,1,1,0,0,255,255,255,255,0,0,1,1,1,0,0,255,255,255,255,0],
+        "relative": [1]
+      },
+      {
+        "pitches": [254,255,0,2,2,2,1,0,255,253,253,254,0,1,2,2,2,1,255,254,253,253,255,0,1,2,2,2,0,255,254,253,0],
+        "relative": [1]
+      },
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[1,1,1,1,0,0,255,255,255,0,0,1,1,1,0,0,0,255,255,0,0,0,1,1,1,0,0,0,255,255,0],"relative":[1]},
+      {
+        "pitches": [0,1,2,2,2,1,0,255,254,254,255,0,1,2,2,1,0,0,255,254,255,0,0,1,2,2,1,0,255,254,254,255,0],
+        "relative": [1]
+      },
+      {
+        "pitches": [1,2,2,2,0,255,254,253,254,255,0,2,2,2,1,0,255,253,253,254,0,1,2,2,2,1,255,254,253,253,255,0],
+        "relative": [1]
+      },
+      {"pitches":[255,254,253,254,0],"relative":[1]},
+      {
+        "pitches": [253,2,2,1,0,255,254,254,255,255,0,1,2,2,1,0,255,254,254,255,0,0,2,2,1,0,0,255,254,254,255,0,1,0],
+        "relative": [1]
+      },
+      {"pitches":[0,1,2,2,0],"relative":[1]},
+      {
+        "pitches": [0,0,0,251,255,0,1,2,2,1,1,0,255,255,255,255,0,1,2,2,1,0,0,255,255,255,0,0,1,2,2,1,0,255,255,255,0],
+        "relative": [1]
+      },
+      {
+        "pitches": [252,1,2,2,2,1,255,254,253,253,255,0,1,2,2,2,0,255,254,253,254,255,0,2,2,2,1,0,255,253,253,254,0],
+        "relative": [1]
+      },
+      {"pitches":[252,0],"relative":[1]},
+      {
+        "pitches": [254,5,5,3,0,254,252,251,252,255,0,4,5,4,2,0,253,251,251,253,0,1,4,5,4,1,255,252,251,252,254,0,2,0],
+        "relative": [1]
+      },
+      {"pitches":[0,4,5,4,0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[0,0,252,0],"relative":[1]},
+      {"pitches":[3,3,2,0,253,253,254,0],"relative":[1]},
+      {"pitches":[2,0,253,253,0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[253,2,2,0,254,253,254,0,2,0],"relative":[1]},
+      {"pitches":[253,254,0,2,2,2,0,254,0],"relative":[1]},
+      {"pitches":[2,0,254,253,0],"relative":[1]},
+      {"pitches":[0,0,0,252,0],"relative":[1]},
+      {
+        "pitches": [253,2,2,2,0,255,254,253,254,255,0,2,2,2,1,0,255,253,253,254,0,1,2,2,2,1,255,254,253,253,255,0,1,0],
+        "relative": [1]
+      },
+      {"pitches":[0],"relative":[1]},
+      {
+        "pitches": [2,5,5,3,0,254,252,251,252,255,0,4,5,4,2,0,253,251,251,253,0,1,4,5,4,1,255,252,251,252,254,0],
+        "relative": [1]
+      },
+      {"pitches":[254,252,251,252,0],"relative":[1]},
+      {
+        "pitches": [253,2,0,255,254,255,1,2,1,255,254,255,0,2,1,0,254,254,0,1,2,0,255,254,255,0,2,1,0,254,255,0,2,0],
+        "relative": [1]
+      },
+      {
+        "pitches": [255,1,2,1,255,254,255,0,2,1,0,254,254,0,1,2,0,255,254,255,0,2,1,0,254,255,0,2,2,0,255,254,0],
+        "relative": [1]
+      },
+      {"pitches":[254,255,0,2,0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {
+        "pitches": [2,3,4,2,0,255,253,253,253,255,1,3,4,3,2,0,254,253,253,254,0,1,3,4,3,1,0,254,253,253,254,0],
+        "relative": [1]
+      },
+      {
+        "pitches": [0,1,3,4,3,1,0,254,253,253,254,0,2,3,4,2,0,255,253,253,253,255,1,3,4,3,2,0,254,253,253,254,0],
+        "relative": [1]
+      },
+      {
+        "pitches": [254,0,2,3,4,2,0,255,253,253,253,255,1,3,4,3,2,0,254,253,253,254,0,1,3,4,3,1,0,254,253,253,0],
+        "relative": [1]
+      },
+      {"pitches":[253,255,1,3,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[252,0],"relative":[1]},
+      {"pitches":[0],"relative":[1]},
+      {"pitches":[0],"relative":[1]}
+    ],
+    "duty": [
+      [0],
+      [128,128,0],
+      [64,64,0],
+      [128,0],
+      [64,64,0],
+      [64,64,0],
+      [255,255,255,255,255,255,255,0],
+      [128,0],
+      [128,128,0],
+      [64,0],
+      [64,0],
+      [128,128,128,128,0],
+      [128,128,0],
+      [128,128,128,128,128,128,128,128,0],
+      [128,128,128,128,0],
+      [32,0],
+      [128,128,0],
+      [128,128,128,128,0],
+      [32,32,0],
+      [32,32,0],
+      [32,32,0],
+      [128,128,128,128,128,128,128,128,0],
+      [128,0],
+      [32,32,0],
+      [32,32,0],
+      [32,32,0],
+      [128,128,128,128,128,128,128,0],
+      [128,128,128,128,128,128,128,128,0],
+      [128,128,0],
+      [128,128,128,128,0],
+      [128,128,128,128,128,128,128,128,0],
+      [128,128,128,128,128,128,128,128,0],
+      [128,128,128,128,128,0],
+      [128,128,128,128,128,128,128,0],
+      [128,128,128,128,128,128,128,0],
+      [64,64,0],
+      [64,64,0],
+      [64,64,0],
+      [128,0],
+      [128,0],
+      [128,0],
+      [64,0],
+      [64,0],
+      [128,128,128,128,0],
+      [32,0],
+      [32,0],
+      [128,128,128,128,128,128,128,128,0],
+      [128,128,128,128,128,128,128,128,128,0],
+      [128,128,128,128,0],
+      [0,0,0,128,128,128,128,128,128,128,128,128,0],
+      [32,32,0],
+      [32,32,0],
+      [32,32,0],
+      [128,128,128,128,128,0],
+      [128,128,128,128,128,128,128,128,0],
+      [128,128,128,128,0],
+      [128,128,128,128,128,0],
+      [128,128,128,128,128,128,128,128,0],
+      [128,128,128,128,0],
+      [128,128,128,128,128,128,128,128,0],
+      [128,128,128,128,128,128,128,128,128,128,128,128,0],
+      [128,128,128,0],
+      [128,128,0,128,128,0],
+      [64,64,0],
+      [64,64,0],
+      [64,64,0],
+      [
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 0
+      ],
+      [128,128,128,128,0],
+      [128,128,0],
+      [
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 0
+      ],
+      [128,128,128,128,0],
+      [64,64,64,64,0],
+      [64,64,64,64,64,64,0],
+      [128,128,0],
+      [128,128,0],
+      [32,32,32,32,32,32,32,32,32,32,0],
+      [64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,0],
+      [64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,0],
+      [
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 0
+      ],
+      [
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 0
+      ],
+      [
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 0
+      ],
+      [
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 0
+      ],
+      [32,32,0],
+      [128,128,0],
+      [
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 0
+      ],
+      [
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 0
+      ],
+      [64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,0],
+      [64,64,64,64,0],
+      [
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 0
+      ],
+      [128,128,128,128,0],
+      [
+        0, 0, 0, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64,
+        64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 0
+      ],
+      [64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,0],
+      [128,128,0],
+      [
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 0
+      ],
+      [128,128,128,128,0],
+      [128,0],
+      [0,0,64,64,0],
+      [128,128,128,128,128,128,128,128,0],
+      [128,128,128,128,0],
+      [64,64,64,64,128,128,128,128,0],
+      [64,64,64,64,64,64,64,64,64,0],
+      [128,128,128,128,128,128,128,128,0],
+      [128,128,128,128,0],
+      [0,0,0,64,64,0],
+      [64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,0],
+      [64,64,64,64,64,0],
+      [
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 0
+      ],
+      [128,128,128,128,0],
+      [64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,0],
+      [
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 0
+      ],
+      [128,128,128,128,0],
+      [128,128,128,128,128,128,128,0],
+      [128,128,128,128,128,0],
+      [64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,0],
+      [
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+        128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 0
+      ],
+      [32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,0],
+      [128,128,128,128,0],
+      [64,64,0],
+      [32,32,0],
+      [64,64,64,64,0],
+      [32,32,32,32,0]
+    ],
+    "volume": [
+      [0,255],
+      [140,151,255],
+      [206,156,255],
+      [150,255],
+      [233,177,255],
+      [233,177,255],
+      [101,101,89,65,39,26,13,255],
+      [177,255],
+      [140,151,255],
+      [177,255],
+      [177,255],
+      [151,105,68,28,0,255],
+      [150,150,255],
+      [151,151,151,151,151,151,151,151,255],
+      [151,105,68,28,0,255],
+      [177,255],
+      [150,150,255],
+      [151,105,68,28,0,255],
+      [206,156,255],
+      [233,177,255],
+      [233,177,255],
+      [151,151,151,151,151,151,151,151,255],
+      [150,255],
+      [206,156,255],
+      [233,177,255],
+      [233,177,255],
+      [151,151,151,151,105,68,28,0,255],
+      [151,151,151,151,151,151,151,151,255],
+      [140,151,255],
+      [151,105,68,28,0,255],
+      [151,151,151,151,151,151,151,151,255],
+      [151,151,151,151,151,151,151,151,255],
+      [151,151,151,140,151,255],
+      [151,151,151,151,105,68,28,0,255],
+      [151,151,151,151,105,68,28,0,255],
+      [206,156,255],
+      [233,177,255],
+      [233,177,255],
+      [156,255],
+      [177,255],
+      [177,255],
+      [156,255],
+      [177,255],
+      [151,105,68,28,0,255],
+      [177,255],
+      [156,255],
+      [151,151,151,151,151,151,151,151,255],
+      [140,151,151,151,151,151,151,151,151,255],
+      [151,105,68,28,0,255],
+      [0,0,0,140,151,151,151,151,151,151,151,151,255],
+      [206,156,255],
+      [233,177,255],
+      [233,177,255],
+      [151,151,151,140,151,255],
+      [151,151,151,151,151,151,151,151,255],
+      [151,105,68,28,0,255],
+      [151,151,151,140,151,255],
+      [151,151,151,151,151,151,151,151,255],
+      [151,105,68,28,0,255],
+      [151,151,151,151,151,151,151,151,255],
+      [151,151,151,140,151,151,151,151,151,151,151,151,255],
+      [151,151,151,255],
+      [68,28,0,140,151,255],
+      [183,162,255],
+      [183,162,255],
+      [183,162,255],
+      [
+        183, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [162,129,68,28,0,255],
+      [183,162,255],
+      [
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [162,129,68,28,0,255],
+      [162,129,68,28,0,255],
+      [162,162,162,162,183,162,255],
+      [183,162,255],
+      [183,162,255],
+      [162,162,162,162,162,162,162,162,162,162,255],
+      [
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [
+        162, 162, 183, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [
+        183, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [183,162,255],
+      [183,162,255],
+      [
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [162,129,68,28,0,255],
+      [
+        183, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [162,129,68,28,0,255],
+      [
+        0, 0, 0, 183, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [
+        183, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [183,162,255],
+      [
+        183, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [162,129,68,28,0,255],
+      [162,255],
+      [0,0,183,162,255],
+      [162,162,162,162,162,162,162,162,255],
+      [162,129,68,28,0,255],
+      [162,162,162,162,162,129,68,28,0,255],
+      [183,162,162,162,162,162,162,162,162,255],
+      [162,162,162,162,162,162,162,162,255],
+      [162,129,68,28,0,255],
+      [0,0,0,183,162,255],
+      [
+        183, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [162,162,129,68,28,0,255],
+      [
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [162,129,68,28,0,255],
+      [
+        183, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [162,129,68,28,0,255],
+      [162,162,162,162,129,68,28,0,255],
+      [162,162,129,68,28,0,255],
+      [
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162,
+        162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 162, 255
+      ],
+      [162,129,68,28,0,255],
+      [183,162,255],
+      [183,162,255],
+      [162,129,68,28,0,255],
+      [162,129,68,28,0,255]
+    ],
+    "noise": [[204,237,227,227,227,227,227,0]],
+    "fine": [
+      [19,19,0],
+      [233,19,0],
+      [19,0],
+      [23,23,0],
+      [253,255,0],
+      [255,0],
+      [39,39,0],
+      [22,0],
+      [255,0],
+      [39,39,39,39,0],
+      [253,255,0],
+      [99,4,99,39,240,86,240,39,0],
+      [99,39,240,86,0],
+      [255,0],
+      [252,233,0],
+      [16,16,16,16,0],
+      [17,19,0],
+      [23,16,0],
+      [238,237,0],
+      [41,184,41,16,251,114,251,16,0],
+      [233,0],
+      [233,19,0],
+      [23,23,0],
+      [253,255,0],
+      [16,16,16,16,16,16,16,0],
+      [176,229,176,19,118,67,118,19,0],
+      [231,231,0],
+      [233,233,233,233,0],
+      [84,247,4,39,10,114,86,39,0],
+      [255,144,184,16,46,167,114,16,0],
+      [39,39,39,253,253,0],
+      [39,39,39,39,39,39,39,0],
+      [233,233,233,233,233,233,233,0],
+      [23,23,0],
+      [253,39,0],
+      [233,19,0],
+      [21,0],
+      [39,0],
+      [20,0],
+      [21,0],
+      [39,0],
+      [4,39,10,114,0],
+      [19,0],
+      [21,0],
+      [234,114,167,23,79,207,144,23,0],
+      [196,19,196,39,138,61,138,39,196,0],
+      [196,39,138,61,0],
+      [0,0,0,145,253,106,33,106,253,145,220,145,0],
+      [23,23,0],
+      [253,39,0],
+      [233,19,0],
+      [16,16,16,23,23,0],
+      [229,79,229,19,67,220,67,19,0],
+      [19,229,79,229,0],
+      [23,23,23,17,17,0],
+      [247,65,165,39,114,71,190,39,0],
+      [165,39,114,71,0],
+      [144,179,71,16,167,155,234,16,0],
+      [155,234,16,21,136,185,237,232,155,60,237,21,0],
+      [232,4,39,0],
+      [39,39,0,16,16,0],
+      [231,221,0],
+      [43,233,0],
+      [253,39,0],
+      [
+        175, 26, 26, 176, 222, 118, 168, 168, 168, 118, 222, 176, 26, 26, 71, 222, 15, 168, 168, 15, 222, 71,
+        26, 26, 26, 71, 222, 15, 168, 168, 118, 222, 176, 0
+      ],
+      [222,176,26,26,0],
+      [230,221,0],
+      [
+        24, 83, 83, 128, 226, 15, 220, 119, 220, 15, 71, 132, 91, 91, 26, 222, 168, 119, 119, 66, 222, 176,
+        240, 91, 240, 176, 118, 66, 119, 119, 168, 222, 0
+      ],
+      [222,222,222,222,0],
+      [233,233,233,233,0],
+      [233,233,233,233,222,17,0],
+      [18,18,0],
+      [43,233,0],
+      [135,37,196,99,3,164,69,230,136,43,0],
+      [
+        196, 19, 19, 196, 39, 216, 61, 61, 61, 216, 39, 196, 19, 19, 117, 39, 138, 61, 61, 138, 39, 117, 19,
+        19, 19, 117, 39, 138, 61, 61, 216, 39, 0
+      ],
+      [
+        117, 99, 4, 4, 19, 39, 61, 86, 86, 240, 39, 196, 179, 4, 179, 196, 216, 240, 86, 86, 61, 39, 19, 4, 4,
+        99, 39, 138, 163, 86, 163, 138, 0
+      ],
+      [
+        37, 3, 3, 3, 37, 76, 119, 66, 66, 19, 233, 196, 164, 164, 99, 233, 175, 220, 66, 220, 175, 135, 99,
+        164, 164, 196, 233, 19, 66, 66, 119, 233, 37, 3, 164, 0
+      ],
+      [
+        220, 118, 118, 66, 233, 196, 230, 136, 69, 37, 76, 168, 118, 15, 119, 233, 3, 136, 136, 164, 233, 19,
+        15, 118, 168, 175, 135, 69, 136, 230, 99, 233, 0
+      ],
+      [
+        135, 222, 176, 26, 26, 176, 222, 118, 168, 168, 168, 118, 222, 176, 26, 26, 71, 222, 15, 168, 168, 15,
+        222, 71, 26, 26, 26, 71, 222, 15, 168, 168, 118, 0
+      ],
+      [
+        220, 15, 71, 132, 91, 91, 26, 222, 168, 119, 119, 66, 222, 176, 240, 91, 240, 176, 118, 66, 119, 119,
+        168, 222, 26, 91, 91, 132, 222, 15, 220, 119, 0
+      ],
+      [233,222,0],
+      [253,39,0],
+      [
+        196, 19, 19, 196, 39, 216, 61, 61, 61, 216, 39, 196, 19, 19, 117, 39, 138, 61, 61, 138, 39, 117, 19,
+        19, 19, 117, 39, 138, 61, 61, 216, 39, 0
+      ],
+      [
+        39, 196, 179, 4, 179, 196, 216, 240, 86, 86, 61, 39, 19, 4, 4, 99, 39, 138, 163, 86, 163, 138, 117, 99,
+        4, 4, 19, 39, 61, 86, 86, 240, 0
+      ],
+      [
+        26, 91, 91, 132, 222, 15, 220, 119, 220, 15, 71, 132, 91, 91, 26, 222, 168, 119, 119, 66, 222, 176,
+        240, 91, 240, 176, 118, 66, 119, 119, 168, 222, 0
+      ],
+      [15,220,119,220,0],
+      [
+        175, 132, 132, 26, 222, 118, 66, 66, 168, 118, 222, 26, 132, 132, 176, 222, 15, 66, 66, 168, 222, 71,
+        132, 132, 26, 71, 222, 168, 66, 66, 15, 222, 176, 0
+      ],
+      [222,26,132,132,0],
+      [
+        0, 0, 0, 145, 21, 43, 136, 164, 164, 69, 136, 43, 21, 185, 185, 113, 43, 230, 164, 164, 69, 43, 205,
+        185, 185, 21, 205, 43, 69, 164, 164, 230, 43, 113, 185, 185, 0
+      ],
+      [
+        233, 176, 240, 91, 240, 176, 118, 66, 119, 119, 168, 222, 26, 91, 91, 132, 222, 15, 220, 119, 220, 15,
+        71, 132, 91, 91, 26, 222, 168, 119, 119, 66, 222, 0
+      ],
+      [213,16,0],
+      [
+        79, 156, 156, 251, 213, 79, 216, 93, 85, 208, 89, 133, 156, 16, 234, 213, 80, 93, 93, 210, 213, 99, 16,
+        156, 133, 222, 82, 85, 93, 216, 207, 213, 114, 0
+      ],
+      [89,133,156,16,0],
+      [222,0],
+      [0,0,43,233,0],
+      [168,118,66,233,69,136,164,233,0],
+      [66,233,69,136,0],
+      [222,222,222,222,222,222,222,222,0],
+      [119,91,132,222,66,119,66,222,132,0],
+      [119,66,222,132,91,132,222,66,0],
+      [132,222,66,119,0],
+      [0,0,0,43,233,0],
+      [
+        19, 91, 91, 132, 222, 15, 220, 119, 220, 15, 71, 132, 91, 91, 26, 222, 168, 119, 119, 66, 222, 176,
+        240, 91, 240, 176, 118, 66, 119, 119, 168, 222, 26, 0
+      ],
+      [213,213,213,213,213,0],
+      [
+        114, 156, 156, 251, 213, 79, 216, 93, 85, 208, 89, 133, 156, 16, 234, 213, 80, 93, 93, 210, 213, 99,
+        16, 156, 133, 222, 82, 85, 93, 216, 207, 213, 0
+      ],
+      [79,216,93,85,0],
+      [
+        119, 132, 222, 168, 66, 118, 176, 132, 176, 118, 66, 168, 222, 132, 26, 222, 66, 66, 222, 26, 132, 71,
+        15, 66, 15, 71, 132, 26, 222, 66, 168, 222, 132, 0
+      ],
+      [
+        118, 176, 132, 176, 118, 66, 168, 222, 132, 26, 222, 66, 66, 222, 26, 132, 71, 15, 66, 15, 71, 132, 26,
+        222, 66, 168, 222, 132, 132, 222, 168, 66, 0
+      ],
+      [66,168,222,132,0],
+      [19,19,19,19,19,19,19,0],
+      [223,223,223,223,223,0],
+      [
+        255, 106, 179, 71, 86, 182, 32, 155, 99, 251, 156, 144, 179, 106, 184, 16, 46, 222, 155, 234, 202, 112,
+        33, 179, 216, 41, 133, 167, 155, 222, 114, 16, 0
+      ],
+      [
+        202, 112, 33, 179, 216, 41, 133, 167, 155, 222, 114, 16, 255, 106, 179, 71, 86, 182, 32, 155, 99, 251,
+        156, 144, 179, 106, 184, 16, 46, 222, 155, 234, 0
+      ],
+      [
+        114, 16, 255, 106, 179, 71, 86, 182, 32, 155, 99, 251, 156, 144, 179, 106, 184, 16, 46, 222, 155, 234,
+        202, 112, 33, 179, 216, 41, 133, 167, 155, 222, 0
+      ],
+      [99,251,156,144,0],
+      [21,18,0],
+      [23,23,0],
+      [39,39,39,39,0],
+      [39,39,39,39,0]
+    ]
+  },
+  "patterns": [
+    {
+      "name": "Frame 00",
+      "loop": true,
+      "loopstart": 0,
+      "loopend": 64,
+      "rows": 64,
+      "cells": [
+        [0,0,160,1,15], [0,1,160,2,4], [0,2,112,3,15], [0,3,0,0], [0,4,176,4,4], [0,5,140,5,4], [4,1,160,38],
+        [4,3,48,6,15], [4,4,176,40], [4,5,140,7], [6,0,188,8], [6,1,160,41], [6,4,176,9], [6,5,140,10],
+        [8,0,188,11], [10,2,92,12], [10,5,140,7], [12,0,188,8], [12,2,112,3], [12,3,48,6], [12,5,140,10],
+        [14,0,188,13], [16,0,188,14], [16,5,140,15], [18,0,180,1], [18,2,108,16], [20,1,160,45], [20,2,112,3],
+        [20,3,48,6], [21,0,180,17], [22,0,176,1], [24,0,180,1], [24,1,168,18], [24,2,120,3], [24,4,180,19],
+        [24,5,148,20], [26,0,180,21], [28,0,188,8], [28,2,112,3], [28,3,48,6], [30,2,108,22], [31,0,188,11],
+        [32,0,188,8], [32,1,160,23], [32,4,176,24], [32,5,140,25], [34,0,180,1], [34,2,112,3], [35,0,180,26],
+        [36,0,176,1], [36,3,48,6], [38,0,160,1], [42,0,160,27], [44,2,108,22], [44,3,48,6], [50,2,112,3],
+        [52,3,48,6], [56,0,168,1], [56,1,168,18], [56,2,120,3], [56,4,180,19], [56,5,148,20], [60,0,156,28],
+        [60,2,108,22], [60,3,48,6], [62,0,156,29], [62,3,48,6]
+      ]
+    },
+    {
+      "name": "Frame 01",
+      "loop": true,
+      "loopstart": 0,
+      "loopend": 64,
+      "rows": 64,
+      "cells": [
+        [0,0,160,1,15], [0,1,160,2,4], [0,2,112,3,15], [0,4,176,4,4], [0,5,140,5,4], [2,0,160,27],
+        [4,1,160,38], [4,3,48,6,15], [4,4,176,40], [4,5,140,7], [6,0,188,8], [6,1,160,41], [6,4,176,9],
+        [6,5,140,10], [8,0,188,11], [10,2,92,12], [10,5,140,7], [12,0,188,8], [12,2,112,3], [12,3,48,6],
+        [12,5,140,10], [14,0,188,30], [16,5,140,15], [18,0,180,1], [18,2,108,16], [20,1,160,45], [20,2,112,3],
+        [20,3,48,6], [21,0,180,17], [22,0,176,1], [24,0,180,1], [24,1,168,18], [24,2,120,3], [24,4,180,19],
+        [24,5,148,20], [26,0,180,31], [28,0,188,8], [28,2,112,3], [28,3,48,6], [30,2,108,22], [31,0,184,32],
+        [32,0,188,8], [32,1,160,23], [32,4,176,24], [32,5,140,25], [33,0,188,33], [34,0,208,28], [34,2,112,3],
+        [36,0,204,28], [36,3,48,6], [37,0,204,34], [38,0,188,8], [42,0,188,30], [44,2,108,22], [44,3,48,6],
+        [50,0,180,1], [50,2,112,3], [51,0,180,17], [52,0,196,28], [52,3,48,6], [54,0,188,8], [56,1,168,18],
+        [56,2,120,3], [56,4,180,19], [56,5,148,20], [58,3,48,6], [60,0,180,1], [60,2,108,22], [60,3,48,6],
+        [62,0,176,1], [62,3,48,6]
+      ]
+    },
+    {
+      "name": "Frame 02",
+      "loop": true,
+      "loopstart": 0,
+      "loopend": 64,
+      "rows": 64,
+      "cells": [
+        [0,0,160,1,15], [0,1,176,35,4], [0,2,112,3,15], [0,4,188,36,4], [0,5,160,37,4], [2,0,156,28],
+        [4,0,160,1], [4,1,176,38], [4,3,48,6,15], [4,4,188,39], [4,5,160,40], [6,0,188,8], [6,1,176,41],
+        [6,4,188,42], [6,5,160,9], [8,0,188,11], [10,0,160,1], [10,2,92,12], [10,5,160,40], [12,0,188,8],
+        [12,2,112,3], [12,3,48,6], [12,5,160,9], [14,0,188,30], [16,0,188,43], [16,5,160,44], [18,0,180,1],
+        [18,2,108,16], [19,0,180,17], [20,0,176,1], [20,1,176,45], [20,2,112,3], [20,3,48,6], [22,0,176,46],
+        [24,0,180,1], [24,1,168,18], [24,2,120,3], [24,4,180,19], [24,5,148,20], [26,0,188,8], [27,0,188,11],
+        [28,0,188,47], [28,2,112,3], [28,3,48,6], [30,0,188,48], [30,2,108,22], [31,0,184,49], [32,0,188,8],
+        [32,1,176,50], [32,4,188,51], [32,5,160,52], [34,0,180,1], [34,2,112,3], [35,0,172,53], [36,0,176,1],
+        [36,3,48,6], [38,0,160,1], [40,0,160,54], [43,0,160,55], [44,0,160,1], [44,2,108,22], [44,3,48,6],
+        [46,0,160,17], [48,0,160,1], [50,2,112,3], [51,0,168,1], [52,3,48,6], [54,0,176,1], [56,1,168,18],
+        [56,2,120,3], [56,4,180,19], [56,5,148,20], [57,0,180,1], [60,0,176,1], [60,2,108,22], [60,3,48,6],
+        [61,0,164,56], [62,0,168,1], [62,3,48,6]
+      ]
+    },
+    {
+      "name": "Frame 03",
+      "loop": true,
+      "loopstart": 0,
+      "loopend": 64,
+      "rows": 64,
+      "cells": [
+        [0,0,160,1,15], [0,1,176,35,4], [0,2,112,3,15], [0,4,188,36,4], [0,5,160,37,4], [3,0,156,28],
+        [4,1,176,38], [4,3,48,6,15], [4,4,188,39], [4,5,160,40], [6,0,188,8], [6,1,176,41], [6,4,188,42],
+        [6,5,160,9], [8,0,188,11], [10,2,92,12], [10,5,160,40], [12,0,188,8], [12,2,112,3], [12,3,48,6],
+        [12,5,160,9], [14,0,188,57], [16,0,188,58], [16,5,160,44], [18,0,180,1], [18,2,108,16], [20,0,180,17],
+        [20,1,176,45], [20,2,112,3], [20,3,48,6], [22,0,176,1], [24,0,180,1], [24,1,168,18], [24,2,120,3],
+        [24,4,180,19], [24,5,148,20], [26,0,180,59], [27,0,196,60], [28,0,188,61], [28,2,112,3], [28,3,48,6],
+        [30,0,188,33], [30,2,108,22], [31,0,180,62], [32,0,188,8], [32,1,176,50], [32,4,188,51], [32,5,160,52],
+        [33,0,188,33], [34,0,208,28], [34,2,112,3], [36,0,204,28], [36,3,48,6], [38,0,188,8], [40,0,188,57],
+        [42,0,188,58], [44,0,188,8], [44,2,108,22], [44,3,48,6], [48,0,188,11], [50,0,180,1], [50,2,112,3],
+        [52,0,196,28], [52,3,48,6], [54,0,188,8], [56,0,188,57], [56,1,168,18], [56,2,120,3], [56,3,48,6],
+        [56,4,180,19], [56,5,148,20], [58,0,188,58], [60,0,188,8], [60,2,108,22], [60,3,48,6], [62,3,48,6]
+      ]
+    },
+    {
+      "name": "Frame 04",
+      "loop": true,
+      "loopstart": 0,
+      "loopend": 64,
+      "rows": 64,
+      "cells": [
+        [0,0,208,63,15], [0,1,160,2,4], [0,2,112,3,15], [0,4,176,4,4], [0,5,140,5,4], [2,0,204,64],
+        [4,0,188,65], [4,1,160,38], [4,3,48,6,15], [4,4,176,40], [4,5,140,7], [6,0,208,66], [6,1,160,41],
+        [6,4,176,9], [6,5,140,10], [8,0,208,67], [10,0,204,64], [10,2,92,12], [10,5,140,7], [12,0,208,68],
+        [12,2,112,3], [12,3,48,6], [12,5,140,10], [14,0,208,69], [16,0,208,70], [16,5,140,15], [18,0,204,64],
+        [18,2,108,16], [19,0,204,71], [20,0,208,68], [20,1,160,45], [20,2,112,3], [20,3,48,6,15],
+        [22,0,204,64], [23,0,212,72], [24,0,216,73], [24,1,168,18], [24,2,120,3], [24,4,180,19], [24,5,148,20],
+        [27,0,208,68], [28,2,112,3], [28,3,48,6], [30,0,204,74], [30,2,108,22], [32,0,200,75], [32,1,160,23],
+        [32,4,176,24], [32,5,140,25], [34,0,188,65], [34,2,112,3], [36,0,188,76], [36,3,48,6,15],
+        [38,0,188,77], [40,0,208,68], [42,0,208,69], [44,0,204,64], [44,2,108,22], [44,3,48,6], [46,0,208,68],
+        [48,0,208,70], [49,0,204,64], [50,0,208,63], [50,2,112,3], [52,0,204,74], [52,3,48,6,15],
+        [54,0,204,69], [55,0,204,78], [56,0,216,117], [56,1,168,18], [56,2,120,3], [56,4,180,19],
+        [56,5,148,20], [58,0,224,63], [60,0,204,74], [60,2,108,22], [60,3,48,6], [62,0,204,79], [62,3,48,6]
+      ]
+    },
+    {
+      "name": "Frame 05",
+      "loop": true,
+      "loopstart": 0,
+      "loopend": 64,
+      "rows": 64,
+      "cells": [
+        [0,0,208,68,15], [0,1,160,2,4], [0,2,112,3,15], [0,4,176,4,4], [0,5,140,5,4], [2,0,204,64],
+        [4,0,188,65], [4,1,160,38], [4,3,48,6,15], [4,4,176,40], [4,5,140,7], [6,0,208,66], [6,1,160,41],
+        [6,4,176,9], [6,5,140,10], [8,0,208,67], [10,2,92,12], [10,5,140,7], [12,0,208,80], [12,2,112,3],
+        [12,3,48,6], [12,5,140,10], [14,0,208,81], [16,5,140,15], [17,0,208,70], [18,0,204,64], [18,2,108,16],
+        [19,0,204,71], [20,0,208,68], [20,1,160,45], [20,2,112,3], [20,3,48,6,15], [22,0,204,64],
+        [23,0,212,72], [24,0,216,73], [24,1,168,18], [24,2,120,3], [24,4,180,19], [24,5,148,20], [26,0,208,82],
+        [28,0,204,64], [28,2,112,3], [28,3,48,6], [30,0,188,83], [30,2,108,22], [30,3,48,6], [32,0,188,84],
+        [32,1,160,23], [32,4,176,24], [32,5,140,25], [34,0,188,77], [34,2,112,3], [36,0,188,85],
+        [36,3,48,6,15], [38,0,188,83], [40,0,208,68], [42,0,208,86], [43,0,208,87], [44,0,204,64],
+        [44,2,108,22], [44,3,48,6], [46,0,208,68], [48,0,208,70], [50,0,208,88], [50,2,112,3], [52,0,208,89],
+        [52,3,48,6,15], [53,0,200,90], [54,0,208,91], [56,0,216,73], [56,1,168,18], [56,2,120,3], [56,3,48,6],
+        [56,4,180,19], [56,5,148,20], [58,0,224,68], [59,0,224,112], [60,0,228,92], [60,2,108,22], [60,3,48,6],
+        [62,0,224,93], [62,3,48,6]
+      ]
+    },
+    {
+      "name": "Frame 06",
+      "loop": true,
+      "loopstart": 0,
+      "loopend": 64,
+      "rows": 64,
+      "cells": [
+        [0,0,224,94,15], [0,1,176,35,4], [0,2,112,3,15], [0,4,188,36,4], [0,5,160,37,4], [4,0,208,63],
+        [4,1,176,38], [4,3,48,6,15], [4,4,188,39], [4,5,160,40], [5,0,208,95], [6,0,208,70], [6,1,176,41],
+        [6,4,188,42], [6,5,160,9], [10,0,208,63], [10,2,92,12], [10,5,160,40], [11,0,208,95], [12,0,208,70],
+        [12,2,112,3], [12,3,48,6], [12,5,160,9], [14,0,208,63], [15,0,208,95], [16,0,208,70], [16,5,160,44],
+        [18,0,0,0], [18,2,108,16], [20,0,208,63], [20,1,176,45], [20,2,112,3], [20,3,48,6,15], [21,0,208,95],
+        [22,0,208,70], [23,0,204,96], [24,0,208,63], [24,1,168,18], [24,2,120,3], [24,4,180,19], [24,5,148,20],
+        [26,0,216,73], [28,0,204,74], [28,2,112,3], [28,3,48,6], [30,0,204,97], [30,2,108,22], [30,3,48,6],
+        [32,0,204,98], [32,1,176,50], [32,4,188,51], [32,5,160,52], [34,2,112,3], [36,0,208,63],
+        [36,3,48,6,15], [37,0,208,95], [38,0,208,70], [40,0,208,63], [41,0,208,99], [42,0,208,100],
+        [43,0,208,101], [44,0,208,102], [44,2,108,22], [44,3,48,6], [46,0,208,63], [47,0,208,95],
+        [48,0,208,70], [50,0,208,63], [50,2,112,3], [51,0,208,95], [52,0,208,70], [52,3,48,6,15],
+        [53,0,204,103], [54,0,208,104], [56,0,216,73], [56,1,168,18], [56,2,120,3], [56,3,48,6], [56,4,180,19],
+        [56,5,148,20], [58,0,224,63], [59,0,224,105], [60,0,228,92], [60,2,108,22], [60,3,48,6], [62,0,224,68],
+        [62,3,48,6], [63,0,224,106]
+      ]
+    },
+    {
+      "name": "Frame 07",
+      "loop": true,
+      "loopstart": 0,
+      "loopend": 64,
+      "rows": 64,
+      "cells": [
+        [0,0,224,107,15], [0,1,176,35,4], [0,2,112,3,15], [0,4,188,36,4], [0,5,160,37,4], [4,0,208,63],
+        [4,1,176,38], [4,3,48,6,15], [4,4,188,39], [4,5,160,40], [5,0,208,95], [6,0,208,70], [6,1,176,41],
+        [6,4,188,42], [6,5,160,9], [10,0,208,108], [10,2,92,12], [10,5,160,40], [11,0,208,109], [12,0,208,110],
+        [12,2,112,3], [12,3,48,6], [12,5,160,9], [14,0,208,63], [15,0,208,95], [16,0,208,70], [16,5,160,44],
+        [18,2,108,16], [20,0,208,63], [20,1,176,45], [20,2,112,3], [20,3,48,6,15], [21,0,208,95],
+        [22,0,208,70], [23,0,204,103], [24,0,208,63], [24,1,168,18], [24,2,120,3], [24,4,180,19],
+        [24,5,148,20], [26,0,216,73], [27,0,216,111], [28,0,208,68], [28,2,112,3], [28,3,48,6], [30,0,204,74],
+        [30,2,108,22], [30,3,48,6], [31,0,204,112], [32,0,180,73], [32,1,176,50], [32,4,188,51], [32,5,160,52],
+        [34,2,112,3], [36,0,180,113], [36,3,48,6,15], [40,0,180,114], [42,0,180,115], [44,0,180,116],
+        [44,2,108,22], [44,3,48,6], [47,0,176,117], [48,0,180,117], [50,2,112,3], [51,0,176,118],
+        [52,3,48,6,15], [54,0,180,117], [56,0,188,65], [56,1,168,18], [56,2,120,3], [56,3,48,6], [56,4,180,19],
+        [56,5,148,20], [57,3,48,6], [58,0,188,119], [60,0,188,65], [60,2,108,22], [60,3,48,6], [62,0,188,120],
+        [62,3,48,6]
+      ]
+    }
+  ]
+}

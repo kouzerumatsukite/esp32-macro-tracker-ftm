@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FamiTracker importer for ESP32 Macro Tracker</title>
+<meta name="description" content="Turns FamiTracker modules into projects for ESP32 Macro Tracker, in the browser.">
+<link rel="icon" href="data:,">
+<style>
+  :root {color-scheme: dark; --page: #101319; --surface: #171b23; --line: #303745; --text: #f0f2f6; --muted: #aab3c3; --mint: #b8f497;}
+  * {box-sizing: border-box;}
+  body {margin: 0; min-height: 100vh; background: var(--page); color: var(--text); font: 16px/1.6 Inter, "Segoe UI", system-ui, sans-serif;}
+  main {width: min(100% - 32px, 640px); margin: 0 auto; padding: 48px 0;}
+  h1 {margin: 0 0 8px; font-size: 1.6rem; line-height: 1.25;}
+  p {margin: 0 0 16px;}
+  a {color: var(--mint);}
+  .muted, footer {color: var(--muted); font-size: .88rem;}
+  label.drop {display: grid; place-items: center; gap: 4px; min-height: 150px; margin: 24px 0 16px; padding: 20px; border: 2px dashed var(--line); border-radius: 12px; background: var(--surface); text-align: center; cursor: pointer;}
+  label.drop:hover, label.drop.over, label.drop:focus-within {border-color: var(--mint);}
+  label.drop strong {color: var(--mint);}
+  input[type=file] {position: absolute; width: 1px; height: 1px; opacity: 0;}
+  #result:empty {display: none;}
+  #result {padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);}
+  #result ul {margin: 0 0 12px; padding-left: 20px;}
+  .button {display: inline-block; margin: 0 8px 8px 0; padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: #1e242e; color: var(--text); font: inherit; font-size: .9rem; font-weight: 600; text-decoration: none; cursor: pointer;}
+  .button:hover, .button:focus-visible {border-color: var(--mint); outline: none;}
+  .error {color: #ffb4b9;}
+  footer {margin-top: 40px; border-top: 1px solid var(--line); padding-top: 16px;}
+</style>
+</head>
+<body>
+<main>
+  <h1>FamiTracker importer for ESP32 Macro Tracker</h1>
+  <p>This is a plugin for <a href="../esp32-macro-tracker/">the tracker</a>. It is found by itself: choose <strong>Open → Import file</strong> there and pick a <code>.ftm</code>, <code>.0cc</code> or <code>.dnm</code> file.</p>
+  <p class="muted">You can also convert a module here and save it as a project file (<code>.esptm</code>). It stays on your computer, nothing is uploaded.</p>
+  <label class="drop" id="drop"><span><strong>Choose a module</strong><br><span class="muted">or drop it here · 2A03, VRC6 and MMC5</span></span><input type="file" id="file" accept=".ftm,.0cc,.dnm"></label>
+  <section id="result" aria-live="polite"></section>
+  <footer>
+    <p>By Kouzerumatsukite with Claude. Free software under the <a href="LICENSE">GNU GPL</a>, version 3 or later, without any warranty. <a href="https://github.com/kouzerumatsukite/esp32-macro-tracker-ftm">Source code</a> · <a href="https://github.com/kouzerumatsukite/esp32-macro-tracker-ftm/blob/main/docs/conversion.md">What is converted</a></p>
+    <p>The importer follows the behaviour of <a href="https://github.com/Dn-Programming-Core-Management/Dn-FamiTracker">Dn-FamiTracker</a> by D.P.C.M., after 0CC-FamiTracker by HertzDevil and FamiTracker by Jonathan Liss.</p>
+  </footer>
+</main>
+<script type="module">
+  const result = document.getElementById('result'), drop = document.getElementById('drop'), file = document.getElementById('file');
+  const make = (tag, text, className) => {const node = document.createElement(tag); if (text) node.textContent = text; if (className) node.className = className; return node;};
+  function ask(name, bytes, song) {
+    return new Promise((resolve, reject) => {
+      const worker = new Worker('importer.mjs', {type: 'module'});
+      worker.onmessage = event => {worker.terminate(); event.data.error ? reject(new Error(event.data.error)) : resolve(event.data);};
+      worker.onerror = () => {worker.terminate(); reject(new Error('The converter did not start. Reload the page and try again.'));};
+      worker.postMessage({api: 1, name, bytes, song});
+    });
+  }
+  async function convert(name, bytes, song) {
+    result.replaceChildren(make('p', 'Converting ' + name + '…'));
+    try {
+      const {songs, project, notes} = await ask(name, bytes, song);
+      if (songs) {
+        result.replaceChildren(make('p', 'This module has several songs. Which one?'), ...songs.map((title, i) => {const button = make('button', title, 'button'); button.onclick = () => convert(name, bytes, i); return button;}));
+        return;
+      }
+      const link = make('a', 'Save project file', 'button'); link.href = URL.createObjectURL(new Blob([JSON.stringify(project)], {type: 'application/octet-stream'})); link.download = name.replace(/\.[^.]*$/, '') + '.esptm';
+      const list = make('ul'); list.append(...notes.map(note => make('li', note[0].toUpperCase() + note.slice(1) + '.')));
+      result.replaceChildren(make('p', project.name + ' · ' + project.voiceCount + ' voices, ' + project.macros.length + ' macros'), ...(notes.length ? [list] : []), link);
+    } catch (error) {result.replaceChildren(make('p', error.message, 'error'));}
+  }
+  const take = async chosen => {if (chosen) convert(chosen.name, await chosen.arrayBuffer());};
+  file.addEventListener('change', () => {take(file.files[0]); file.value = '';});
+  for (const type of ['dragenter', 'dragover']) document.addEventListener(type, event => {event.preventDefault(); drop.classList.add('over');});
+  for (const type of ['dragleave', 'drop']) document.addEventListener(type, () => drop.classList.remove('over'));
+  document.addEventListener('drop', event => {event.preventDefault(); take(event.dataTransfer.files[0]);});
+</script>
+</body>
+</html>

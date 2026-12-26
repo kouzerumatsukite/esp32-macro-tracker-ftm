@@ -1,2 +1,48 @@
-# esp32-macro-tracker-ftm
-Plugin for Macro Tracker to import .ftm files
+# FamiTracker importer for ESP32 Macro Tracker
+
+A plugin for [ESP32 Macro Tracker](https://kouzerumatsukite.github.io/esp32-macro-tracker/) that opens FamiTracker modules (`.ftm`, `.0cc`, `.dnm`) with 2A03, VRC6 and MMC5.
+
+**[Open the importer's own page](https://kouzerumatsukite.github.io/esp32-macro-tracker-ftm/)** to convert a module without the tracker.
+
+## How the tracker finds it
+
+The tracker looks for `plugin.json` in the folder `esp32-macro-tracker-ftm` next to its own, so both only have to be on the same GitHub Pages account:
+
+```
+https://kouzerumatsukite.github.io/esp32-macro-tracker/
+https://kouzerumatsukite.github.io/esp32-macro-tracker-ftm/
+```
+
+There is nothing to build. In the settings of this repository, under Pages, choose *Deploy from a branch*, `main`, `/ (root)`.
+
+The two are separate programs. The tracker starts `importer.mjs` in a Web Worker, sends it the file, and gets an ordinary project back, the same data as in a project file. The messages are described in the tracker's `docs/plugins.md`.
+
+## Files
+
+- `importer.mjs` — all of the importer, without dependencies: a Web Worker, and a library for Node
+- `plugin.json` — what the tracker needs to know
+- `index.html` — the page for converting without the tracker
+- `examples/` — songs that were made in FamiTracker, as project files. The tracker shows them in Examples while this plugin is there
+- `tools/convert.mjs` — `node tools/convert.mjs MODULE.ftm OUT.esptm [song number]`
+- `docs/conversion.md` — what is converted, and how
+- `tests/` — `driver.mjs` compares the driver with recordings of the real one; the others need a clone of the tracker next to this one, or `TRACKER=/path/to/esp32-macro-tracker`
+
+```sh
+node --test tests/*.mjs
+```
+
+## License
+
+Copyright (C) 2026 Kouzerumatsukite
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It comes without any warranty. See [LICENSE](LICENSE).
+
+The importer behaves like the channel handlers and the mixer of Dn-FamiTracker. It was written in JavaScript in 2026 with their source code at hand, and compared with them tick by tick:
+
+- [Dn-FamiTracker](https://github.com/Dn-Programming-Core-Management/Dn-FamiTracker), Copyright (C) 2020-2026 D.P.C.M., GPL version 3 or later
+- 0CC-FamiTracker, Copyright (C) 2014-2018 HertzDevil, GPL version 2 or later
+- FamiTracker, Copyright (C) 2005-2020 Jonathan Liss, GPL version 2 or later
+
+**The songs in `examples/` are not covered by this license.** *Tsukite the Bananafox* and *Adventure's Began* are by Kouzerumatsukite, Copyright (C) 2021-2023, all rights reserved. Please ask before you use them somewhere else.
+
+A project made from your own module is as much yours as the module.
