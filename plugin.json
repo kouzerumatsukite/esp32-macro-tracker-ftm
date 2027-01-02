@@ -3,19 +3,23 @@
   "kind": "importer",
   "id": "esp32-macro-tracker-ftm",
   "name": "FamiTracker importer",
-  "version": "1.4.1",
+  "version": "1.6.0",
   "extensions": [
     ".ftm",
     ".0cc",
     ".dnm",
-    ".txt"
+    ".txt",
+    ".nsf",
+    ".nsfe"
   ],
   "start": [
     "FamiTracker Module",
     "Dn-FamiTracker Module",
     "# FamiTracker text export",
     "# 0CC-FamiTracker text export",
-    "# Dn-FamiTracker text export"
+    "# Dn-FamiTracker text export",
+    "NESM\u001a",
+    "NSFE"
   ],
   "worker": "importer.mjs",
   "license": "GPL-3.0-or-later",
