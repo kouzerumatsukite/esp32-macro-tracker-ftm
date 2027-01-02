@@ -3,7 +3,7 @@
   "kind": "importer",
   "id": "esp32-macro-tracker-ftm",
   "name": "FamiTracker importer",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "extensions": [
     ".ftm",
     ".0cc",
@@ -94,6 +94,51 @@
         {
           "id": "many",
           "name": "Up to 1024"
+        }
+      ]
+    }
+  ],
+  "exports": [
+    {
+      "id": "famitracker-text",
+      "name": "FamiTracker text",
+      "help": "For Import text in Dn-FamiTracker, 0CC or FamiTracker",
+      "extension": ".txt",
+      "worker": "exporter.mjs",
+      "options": [
+        {
+          "id": "target",
+          "name": "Made for",
+          "help": "More voices than the NES has need an expansion chip. Dn-FamiTracker and 0CC can play several of them together.",
+          "choices": [
+            {
+              "id": "usual",
+              "name": "What the song needs (usual)"
+            },
+            {
+              "id": "plain",
+              "name": "Any FamiTracker, one chip"
+            },
+            {
+              "id": "nes",
+              "name": "Plain NES, no expansion"
+            }
+          ]
+        },
+        {
+          "id": "clock",
+          "name": "Clock",
+          "help": "For songs above 102 ticks a second. A faster clock keeps quick macro steps, but long macros may not fit. It needs Dn-FamiTracker or 0CC.",
+          "choices": [
+            {
+              "id": "usual",
+              "name": "60 ticks a second (usual)"
+            },
+            {
+              "id": "fast",
+              "name": "Up to 240 ticks a second"
+            }
+          ]
         }
       ]
     }

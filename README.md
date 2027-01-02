@@ -1,6 +1,6 @@
 # FamiTracker importer for ESP32 Macro Tracker
 
-A plugin for [ESP32 Macro Tracker](https://kouzerumatsukite.github.io/esp32-macro-tracker/) that opens FamiTracker modules (`.ftm`, `.0cc`, `.dnm`, and the text export, `.txt`) with 2A03, VRC6, VRC7, MMC5, N163 and Sunsoft 5B. It also opens **NSF files** (`.nsf`, `.nsfe`), the finished songs of any NES music tool, with all these chips and the FDS.
+A plugin for [ESP32 Macro Tracker](https://kouzerumatsukite.github.io/esp32-macro-tracker/) that opens FamiTracker modules (`.ftm`, `.0cc`, `.dnm`, and the text export, `.txt`) with 2A03, VRC6, VRC7, MMC5, N163 and Sunsoft 5B. It also opens **NSF files** (`.nsf`, `.nsfe`), the finished songs of any NES music tool, with all these chips and the FDS. And it writes songs of the tracker as FamiTracker text.
 
 **[Open the importer's own page](https://kouzerumatsukite.github.io/esp32-macro-tracker-ftm/)** to convert a module without the tracker.
 
@@ -15,6 +15,10 @@ FamiTracker, 0CC and Dn can write a module as text (*File → Export text*), and
 ## NSF files
 
 An NSF holds the program that plays the song, not its notes. The importer runs that program on a small console of its own, listens to the chips, and works out rows, notes, macros and the loop. How, and what it can not know, is in [docs/nsf.md](docs/nsf.md).
+
+## Back to FamiTracker
+
+**Export → FamiTracker text** in the tracker writes a `.txt` for *File → Import text* in Dn-FamiTracker, 0CC or FamiTracker. What becomes of voices, macros and volumes, and what does not fit, is in [docs/export.md](docs/export.md).
 
 ## How the tracker finds it
 
@@ -32,11 +36,13 @@ The two are separate programs. The tracker starts `importer.mjs` in a Web Worker
 ## Files
 
 - `importer.mjs` — all of the importer, without dependencies: a Web Worker, and a library for Node
-- `plugin.json` — what the tracker needs to know. `extensions` and `start` are the files it opens; the tracker follows them by itself
+- `exporter.mjs` — the same kind of file for the text export
+- `plugin.json` — what the tracker needs to know. `extensions` and `start` are the files it opens, and `exports` the ones it writes; the tracker follows them by itself
 - `index.html` — the page for converting without the tracker
 - `examples/` — songs that were made in FamiTracker, as project files. The tracker shows them in Examples while this plugin is there
 - `tools/convert.mjs` — `node tools/convert.mjs MODULE.ftm OUT.esptm [song number] [samples=wave layers=3 steps=fine macros=many]`
-- `docs/conversion.md` and `docs/nsf.md` — what is converted, and how
+- `tools/export.mjs` — `node tools/export.mjs PROJECT.esptm OUT.txt [target=plain|nes] [clock=fast]`
+- `docs/conversion.md`, `docs/nsf.md` and `docs/export.md` — what is converted, and how
 - `tests/` — `driver.mjs` and `chips.mjs` compare the driver with recordings of the real one; the others need a clone of the tracker next to this one, or `TRACKER=/path/to/esp32-macro-tracker`
 
 ```sh
