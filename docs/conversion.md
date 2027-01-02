@@ -16,7 +16,7 @@ In the tracker, **Open → Import file** takes modules as well as project files.
 - Tempo 0, which 0CC and Dn use for no tempo at all: a row is as many ticks as the speed says, and Fxx is always a speed.
 - Speed and tempo: a speed for whole frames becomes the groove or slot grooves. Changes inside a frame, and tempos the tracker does not have, become row lengths.
 
-Files from FamiTracker 0.3.5 on can be opened. Modules with the FDS are refused with a message. If a module has more than 16 channels with notes, those with the fewest notes are left out.
+Files from FamiTracker 0.3.5 on can be opened, and text exports of FamiTracker, 0CC and Dn. If something in a text is wrong, the message says in which line. Modules with the FDS are refused with a message. If a module has more than 16 channels with notes, those with the fewest notes are left out.
 
 ## Expert conversion
 
@@ -47,6 +47,8 @@ Effects and sequences work on the same period, effects first, and a few results 
 - Every voice is as loud as in FamiTracker's mixer, within about 1 dB: VRC6 and MMC5 a little louder than the 2A03 pulses, and the noise pushed down by the triangle and the samples, which share its output.
 - Noise above 32 kHz is played at 32 kHz and quieter. The short, metallic noise mode is played as ordinary noise, except with rich waves.
 - After a loop, FamiTracker keeps effects from the end of the song (such as Pxx) that the first pass did not have. Here every pass sounds like the first.
+
+`tests/text.mjs` writes modules as text the way Dn-FamiTracker does and compares both forms; with `TEXT=/path/to/modules` it does so with all modules in a folder.
 
 Tests: `tests/driver.mjs` and `tests/chips.mjs` play random songs and compare every tick with what Dn-FamiTracker's own code wrote to the chips, and the FM patches with emu2413. `tests/import.mjs` builds modules byte by byte, converts them and plays the projects in the tracker, and so does `tests/expert.mjs` for the expert conversion.
 

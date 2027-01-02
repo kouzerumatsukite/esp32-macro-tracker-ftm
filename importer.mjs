@@ -1,4 +1,4 @@
-// FamiTracker modules (.ftm, .0cc, .dnm: 2A03, VRC6, VRC7, MMC5, N163 and 5B) as ESP32 Macro Tracker projects. See docs/conversion.md.
+// FamiTracker modules (.ftm, .0cc, .dnm and their text exports: 2A03, VRC6, VRC7, MMC5, N163 and 5B) as ESP32 Macro Tracker projects. See docs/conversion.md.
 // One file without imports: a library for Node and pages, and by itself a Web Worker, which is how the tracker runs it.
 //
 // The module is played the way FamiTracker's driver does, one tick at a time: periods, instrument sequences,
@@ -39,6 +39,7 @@ const MAX_BLOCKS = 128, MAX_PATTERN_CELLS = 262144, MAX_SAMPLE_BYTES = 16384,
 const tooMuch = () => {throw new Error('This module is too complex to convert safely. Try a smaller song or the usual conversion choices.');};
 const latin = bytes => {let text = ''; for (let i = 0; i < bytes.length; i += 4096) text += String.fromCharCode(...bytes.subarray(i, i + 4096)); return text;};
 export const isFamiTracker = bytes => MAGIC.some(text => latin(bytes.subarray(0, text.length)) === text);
+export const isFamiTrackerText = bytes => /^(?:\xef\xbb\xbf)?\s*#\s*(?:\w+-)?FamiTracker text export/i.test(latin(bytes.subarray(0, 200)));
 // Block versions from FamiTracker 0.3.5 on, and those of 0CC and Dn.
 const BLOCKS = {PARAMS: [2, 9], HEADER: [2, 4], INSTRUMENTS: [2, 7], SEQUENCES: [3, 6], SEQUENCES_VRC6: [3, 6], SEQUENCES_N163: [0, 1], SEQUENCES_N106: [0, 1], SEQUENCES_S5B: [0, 1], FRAMES: [2, 3], PATTERNS: [2, 6], 'DPCM SAMPLES': [1, 1]};
 class Reader {
@@ -54,9 +55,19 @@ class Reader {
   text() {const start = this.p; while (this.byte()) if (this.p - start > 4096) this.damaged(); return latin(this.bytes.subarray(start, this.p - 1));}
   get left() {return this.bytes.length - this.p;}
 }
+function readLevels(m, json) {
+  try {for (const [key, value] of Object.entries(JSON.parse(json))) if (/^(apu1|apu2|vrc6|vrc7|mmc5|n163|s5b)-offset$/.test(key) && Math.abs(value) <= 240) m.levels[key.slice(0, -7)] = value / 10;} catch {}
+}
+const NO_FDS = 'This module uses the FDS. Every other chip can be converted, but not this one so far.';
+// The numbers of the channels that a set of chips has, in the order of FamiTracker.
+function channelsOf(chips, n163) {
+  const span = (from, n) => Array.from({length: n}, (_, i) => from + i);
+  return [span(0, 5), chips & 1 ? span(5, 3) : [], chips & 8 ? span(8, 2) : [], chips & 16 ? span(11, n163) : [], chips & 2 ? span(20, 6) : [], chips & 32 ? span(26, 3) : []].flat();
+}
 export function readFamiTracker(bytes) {
-  if (!(bytes instanceof Uint8Array) || !isFamiTracker(bytes)) throw new Error('This is not a FamiTracker module.');
+  if (!(bytes instanceof Uint8Array) || !isFamiTracker(bytes) && !isFamiTrackerText(bytes)) throw new Error('This is not a FamiTracker module.');
   if (bytes.byteLength > MAX_MODULE_BYTES) throw new Error('This FamiTracker module is larger than 16 MiB.');
+  if (isFamiTrackerText(bytes)) return readText(bytes);
   const file = new Reader(bytes), blocks = Object.create(null);
   file.p = MAGIC.find(text => latin(bytes.subarray(0, text.length)) === text).length;
   file.int();
@@ -66,7 +77,7 @@ export function readFamiTracker(bytes) {
     if (!name || Object.hasOwn(blocks, name) || ++numberOfBlocks > MAX_BLOCKS) file.damaged();
     blocks[name] = {version, data: file.take(file.int())};
   }
-  if (file.left < 3 || latin(bytes.subarray(file.p, file.p + 3)) !== 'END') file.damaged();
+  if (!/^[^]{0,4}END/.test(latin(bytes.subarray(file.p, file.p + 7)))) file.damaged();   // some converters leave a byte too many before it
   const open = (name, optional) => {
     const block = blocks[name];
     if (!block) {if (optional) return null; throw new Error('This FamiTracker module has no ' + name + ' block.');}
@@ -76,7 +87,7 @@ export function readFamiTracker(bytes) {
   };
   const m = {}, params = open('PARAMS'), chips = params.byte(), {version} = params;
   const count = params.int();
-  if (chips & 4 && count > 5) throw new Error('This module uses the FDS. Every other chip can be converted, but not this one so far.');
+  if (chips & 4 && count > 5) throw new Error(NO_FDS);
   m.pal = params.int() === 1;
   if (version >= 7) {const type = params.int(), rate = params.int(); m.rate = type === 1 && rate ? Math.round(1e6 / rate) : 0;} else m.rate = params.int();
   m.rate ||= m.pal ? 50 : 60;
@@ -91,13 +102,13 @@ export function readFamiTracker(bytes) {
   // 0CC and Dn: slides in steps of 1/32 semitone, the tuning of the whole song, and in Dn how loud each chip is, in 1/10 dB.
   m.linear = false; m.levels = {};
   if (blocks.PARAMS_EXTRA) {const r = new Reader(blocks.PARAMS_EXTRA.data, 'PARAMS_EXTRA'); m.linear = r.int() !== 0; if (blocks.PARAMS_EXTRA.version >= 2) m.tuning = r.signed() + r.signed() / 100;}
-  if (blocks.JSON && blocks.JSON.data.length <= 1024 * 1024) try {const levels = JSON.parse(latin(blocks.JSON.data).replace(/\0[^]*$/, '')); for (const [key, value] of Object.entries(levels)) if (/^(apu1|apu2|vrc6|vrc7|mmc5|n163|s5b)-offset$/.test(key) && Math.abs(value) <= 240) m.levels[key.slice(0, -7)] = value / 10;} catch {}
+  if (blocks.JSON && blocks.JSON.data.length <= 1024 * 1024) readLevels(m, latin(blocks.JSON.data).replace(/\0[^]*$/, ''));
 
   const header = open('HEADER'), songs = header.byte() + 1;
   m.songs = Array.from({length: songs}, () => ({name: header.version >= 3 ? header.text().trim() : '', columns: [], patterns: new Map()}));
   m.channels = Array.from({length: count}, () => {const id = header.byte(); for (const song of m.songs) song.columns.push(header.range(header.byte(), 0, 3) + 1); return id;});
   // FamiTracker goes by the chips and does not read the numbers of the channels, which some converters leave wrong.
-  const span = (from, n) => Array.from({length: n}, (_, i) => from + i), order = [span(0, 5), chips & 1 ? span(5, 3) : [], chips & 8 ? span(8, 2) : [], chips & 16 ? span(11, m.n163) : [], chips & 2 ? span(20, 6) : [], chips & 32 ? span(26, 3) : []].flat();
+  const order = channelsOf(chips, m.n163);
   if (count === order.length) m.channels = order;
   if (count > 5) m.pal = false;                                        // these chips only exist on NTSC
   if (m.channels.some(id => !KINDS[id]) || new Set(m.channels).size !== m.channels.length) throw new Error('This module has channels that can not be converted.');
@@ -177,6 +188,92 @@ export function readFamiTracker(bytes) {
     }
     song?.patterns.set(channel + '/' + index, rows);
   }
+  return m;
+}
+
+// ---- The text form ----
+// What File > Export text of FamiTracker, 0CC and Dn writes: a line for each thing, a keyword and its values. Read as strictly as they do,
+// and into the same module as the binary form. Keywords that change nothing here (comments, bookmarks, the FDS) are passed over.
+const NOTES = {C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11}, EFFECTS = {F: SPEED, B: JUMP, D: SKIP, C: HALT, E: EVOL, 3: PORTA, H: SWEEP_UP, I: SWEEP_DOWN, 0: ARPEGGIO, 4: VIBRATO, 7: TREMOLO, P: PITCH, G: DELAY, Z: DAC, 1: UP, 2: DOWN,
+  V: DUTY, Y: OFFSET, Q: SLIDE_UP, R: SLIDE_DOWN, A: VOLUME_SLIDE, S: CUT, X: RETRIGGER, M: DELAYED_VOLUME, W: DPCM_RATE, L: NOTE_RELEASE, O: GROOVE, T: TRANSPOSE, '=': 42, K: HARMONIC, N: VOLUME_TARGET};
+const CHIP_EFFECTS = {S5B: {H: ENV_SHAPE, I: ENV_HIGH, J: ENV_LOW, W: S5B_NOISE}, VRC7: {H: FM_PORT, I: FM_WRITE}, N163: {Z: 39}};
+const MACRO_CHIPS = {MACRO: '2A03', MACROVRC6: 'VRC6', MACRON163: 'N163', MACROS5B: 'S5B'}, INSTRUMENT_CHIPS = {INST2A03: '2A03', INSTVRC6: 'VRC6', INSTVRC7: 'VRC7', INSTN163: 'N163', INSTS5B: 'S5B'};
+const PASSED_OVER = new Set(['COMMENT', 'DETUNE', 'INSTFDS', 'FDSWAVE', 'FDSMOD', 'FDSMACRO', 'BOOKMARK', 'USEEXTERNALOPLL', 'OPLLPATCH']);
+function readText(bytes) {
+  let all; try {all = new TextDecoder('utf-8', {fatal: true}).decode(bytes);} catch {all = latin(bytes);}
+  const m = {pal: false, rate: 0, newVibrato: false, n163: 1, split: 32, tuning: 0, title: '', artist: '', copyright: '', linear: false, levels: {}, songs: [], instruments: new Map(), samples: new Map(), grooves: new Map()};
+  const sequences = new Map(), uses = new Map(), grooved = new Set(), json = []; let chips = 0, clock = 0, line = 0, words = [], at = 0, sample = null, filled = 0, rows = null, cells = 0;
+  const wrong = what => {throw new Error('This FamiTracker text is damaged: line ' + line + ', ' + what + '.');};
+  const next = () => at < words.length ? words[at++] : wrong('something is missing at its end'), more = () => at < words.length;
+  const within = (n, word, min, max) => n >= min && n <= max ? n : wrong(word + ' is not between ' + min + ' and ' + max);
+  const int = (min, max) => {const word = next(); return /^[+-]?\d+$/.test(word) ? within(Number(word), word, min, max) : wrong('"' + word + '" is not a number');};
+  const hex = (max, word = next()) => /^[\da-f]+$/i.test(word) ? within(parseInt(word, 16), word, 0, max) : wrong('"' + word + '" is not a hexadecimal number');
+  const colon = () => {const word = next(); if (word !== ':') wrong('there is "' + word + '" in the place of a colon');};
+  const list = (min, max, most) => {colon(); const items = []; while (more()) {if (items.length >= most) wrong('the list is too long'); items.push(int(min, max));} return items;};
+  const song = () => m.songs.at(-1) ?? wrong('there is no TRACK before it'), instrument = chip => {const found = m.instruments.get(int(0, 63)); return found?.chip === chip ? found : wrong('there is no such ' + chip + ' instrument');};
+  function cell(text, kind, columns) {
+    const parts = text.trim().split(/\s+/), [pitch = '', inst = '', vol = ''] = parts, c = {note: 0, octave: 0, inst: EMPTY, vol: 16, fx: []};
+    if (parts.length !== 3 + columns) wrong('"' + text.trim() + '" should have ' + (3 + columns) + ' parts');
+    if (pitch === '---') c.note = NOTE_OFF; else if (pitch === '===') c.note = RELEASE;
+    else if (kind === 'NOISE' && /^[\da-f]..$/i.test(pitch)) {const n = parseInt(pitch[0], 16); c.note = n % 12 + 1; c.octave = Math.floor(n / 12);}
+    else if (/^\^-[0-3]$/.test(pitch)) {c.note = ECHO; c.octave = Number(pitch[2]);}
+    else if (/^[a-g][-.#+bf][0-7]$/i.test(pitch)) {c.note = mod(NOTES[pitch[0].toUpperCase()] + ('#+'.includes(pitch[1]) ? 1 : 'bf'.includes(pitch[1]) ? -1 : 0), 12) + 1; c.octave = Number(pitch[2]);}
+    else if (pitch !== '...') wrong('"' + pitch + '" is not a note');
+    if (inst === '&&') c.inst = HOLD; else if (inst !== '..') c.inst = hex(63, inst);
+    if (vol !== '.') c.vol = hex(15, vol);
+    for (const word of parts.slice(3)) if (word !== '...') {
+      const letter = word[0].toUpperCase(), effect = CHIP_EFFECTS[kind]?.[letter] ?? EFFECTS[letter];
+      if (!effect || !/^.[\da-f]{2}$/i.test(word)) wrong('"' + word + '" is not an effect'); c.fx.push([effect, parseInt(word.slice(1), 16)]);
+    }
+    return c.note || c.inst !== EMPTY || c.vol !== 16 || c.fx.length ? c : null;
+  }
+  const settle = () => {if (chips & 4) throw new Error(NO_FDS); m.channels = channelsOf(chips, m.n163);};
+  for (const text of all.replace(/^\ufeff/, '').split(/\r\n|\r|\n/)) {
+    line++; if (/^\s*(#|$)/.test(text)) continue;
+    const row = /^\s*ROW\s+([\da-f]{1,2})\s*:\s(.*)$/i.exec(text);
+    if (row) {
+      const parts = row[2].split(/\s:\s/), index = parseInt(row[1], 16), {columns} = song();
+      if (rows === null) wrong('there is no PATTERN before it'); if (parts.length !== m.channels.length) wrong('it has ' + parts.length + ' channels and not ' + m.channels.length);
+      parts.forEach((part, channel) => {const c = cell(part, KINDS[m.channels[channel]], columns[channel]); if (!c) return; if (++cells > MAX_PATTERN_CELLS) tooMuch(); const key = channel + '/' + rows, {patterns} = song(); if (!patterns.has(key)) patterns.set(key, new Map()); patterns.get(key).set(index, c);});
+      continue;
+    }
+    words = [...text.matchAll(/"((?:[^"]|"")*)"|\S+/g)].map(w => w[1] === undefined ? w[0] : w[1].replaceAll('""', '"')); at = 1;
+    const keyword = words[0].toUpperCase(); if (PASSED_OVER.has(keyword)) continue;
+    if (keyword === 'TITLE') m.title = next().trim(); else if (keyword === 'AUTHOR') m.artist = next().trim(); else if (keyword === 'COPYRIGHT') m.copyright = next().trim();
+    else if (keyword === 'MACHINE') m.pal = int(0, 1) === 1; else if (keyword === 'FRAMERATE') m.rate = int(0, 1920); else if (keyword === 'EXPANSION') chips = int(0, 255);
+    else if (keyword === 'VIBRATO') m.newVibrato = int(0, 1) === 1; else if (keyword === 'SPLIT') m.split = int(0, 255); else if (keyword === 'N163CHANNELS') m.n163 = int(1, 8);
+    else if (keyword === 'PLAYBACKRATE') {const type = int(0, 2), us = int(0, 65535); clock = type === 1 && us ? Math.round(1e6 / us) : 0;}
+    else if (keyword === 'TUNING') m.tuning = int(-12, 12) + int(-100, 100) / 100; else if (keyword === 'LINEARPITCH') m.linear = int(0, 1) === 1; else if (keyword === 'JSON') json.push(next());
+    else if (Object.hasOwn(MACRO_CHIPS, keyword)) {
+      const kind = int(0, 4), index = int(0, 127), s = {loop: int(-1, 255), release: int(-1, 255), setting: int(0, 255), items: null}; s.items = list(-128, 127, 255);
+      if (s.loop >= s.items.length) s.loop = -1; if (s.release >= s.items.length) s.release = -1; sequences.set(MACRO_CHIPS[keyword] + index + '/' + kind, s);
+    } else if (Object.hasOwn(INSTRUMENT_CHIPS, keyword)) {
+      const chip = INSTRUMENT_CHIPS[keyword], index = int(0, 63), made = {chip, name: '', keys: chip === '2A03' ? Uint8Array.from({length: 288}, (_, k) => k % 3 === 2 ? 255 : 0) : null, patch: null, waves: null, sequences: Array(5).fill(null)};
+      if (chip === 'VRC7') made.patch = {number: int(0, 15), own: Array.from({length: 8}, () => hex(255))}; else uses.set(made, Array.from({length: 5}, () => int(-1, 127)));
+      if (chip === 'N163') {const size = int(4, 256); int(0, 255); made.waves = Array.from({length: int(1, 64)}, () => Array(size).fill(0));}
+      made.name = more() ? next().trim() : ''; m.instruments.set(index, made);
+    } else if (keyword === 'N163WAVE') {const {waves} = instrument('N163'), index = int(0, waves.length - 1), wave = list(0, 15, waves[index].length); if (wave.length < waves[index].length) wrong('the wave is too short'); waves[index] = wave;}
+    else if (keyword === 'KEYDPCM') {
+      const {keys} = instrument('2A03'), key = int(0, 7) * 12 + int(0, 11), number = int(0, 63) + 1, pitch = int(0, 15), loops = int(0, 1); int(0, 255);
+      const first = more() ? int(-1, 127) : -1; keys.set([number, pitch | loops << 7, first < 0 ? 255 : first], key * 3);
+    } else if (keyword === 'DPCMDEF') {const index = int(0, 63); sample = {bits: new Uint8Array(int(0, MAX_SAMPLE_BYTES)), name: more() ? next().trim() : ''}; filled = 0; m.samples.set(index, sample);}
+    else if (keyword === 'DPCM') {colon(); if (!sample) wrong('there is no DPCMDEF before it'); while (more()) {if (filled >= sample.bits.length) wrong('the sample is longer than it says'); sample.bits[filled++] = hex(255);}}
+    else if (keyword === 'GROOVE') {const index = int(0, 31), size = int(1, 255), steps = list(1, 255, size); if (steps.length < size) wrong('the groove is too short'); m.grooves.set(index, steps);}
+    else if (keyword === 'USEGROOVE') for (const number of list(1, 256, 256)) grooved.add(number - 1);
+    else if (keyword === 'TRACK') {
+      if (!m.songs.length) settle(); if (m.songs.length >= 256) tooMuch();
+      m.songs.push({rows: int(1, 256), speed: int(0, 255), tempo: int(0, 255), name: more() ? next().trim() : '', columns: m.channels.map(() => 1), frames: [], patterns: new Map()}); rows = null;
+    } else if (keyword === 'COLUMNS') {const columns = list(1, 4, 64), s = song(); if (columns.length !== s.columns.length) wrong('it has ' + columns.length + ' channels and not ' + s.columns.length); s.columns = columns;}
+    else if (keyword === 'ORDER') {const s = song(), index = hex(255), frame = []; colon(); while (more()) frame.push(hex(255)); if (frame.length !== m.channels.length) wrong('it has ' + frame.length + ' channels and not ' + m.channels.length); s.frames[index] = frame;}
+    else if (keyword === 'PATTERN') {song(); rows = hex(255);}
+    else wrong('"' + words[0] + '" is unknown');
+  }
+  if (!m.songs.length) throw new Error('This FamiTracker text has no TRACK, so there is no music in it.');
+  if (m.channels.length > 5) m.pal = false;                            // these chips only exist on NTSC
+  m.rate = clock || m.rate || (m.pal ? 50 : 60); if (m.rate < 12) throw new Error('This FamiTracker module has settings that make no sense.');
+  if (json.length) readLevels(m, json.join('\n'));                     // Dn cuts it into lines
+  m.songs.forEach((s, i) => {if (grooved.has(i)) s.groove = s.speed; s.frames = Array.from({length: Math.max(1, s.frames.length)}, (_, k) => s.frames[k] ?? m.channels.map(() => 0));});
+  for (const [made, numbers] of uses) made.sequences = numbers.map((n, kind) => n < 0 ? null : sequences.get(made.chip + n + '/' + kind) ?? null);
   return m;
 }
 const cellAt = (song, frame, channel, row) => song.patterns.get(channel + '/' + song.frames[frame][channel])?.get(row);
@@ -1379,7 +1476,7 @@ export function famiTrackerProject(m, number = 0, options = {}) {
 }
 
 // tetris.0cc is called tetris.
-export const fileTitle = name => String(name ?? '').replace(/^.*[\\/]/, '').replace(/(\.(ftm|0cc|dnm))+$/i, '').replaceAll('_', ' ').trim();
+export const fileTitle = name => String(name ?? '').replace(/^.*[\\/]/, '').replace(/(\.(ftm|0cc|dnm|txt))+$/i, '').replaceAll('_', ' ').trim();
 
 // ---- The plugin ----
 // Asked with {api, name, bytes, song, options}: bytes is the file, song the number of the wanted song if it was asked before,

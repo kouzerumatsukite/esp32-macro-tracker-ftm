@@ -3,11 +3,12 @@
   "kind": "importer",
   "id": "esp32-macro-tracker-ftm",
   "name": "FamiTracker importer",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "extensions": [
     ".ftm",
     ".0cc",
-    ".dnm"
+    ".dnm",
+    ".txt"
   ],
   "worker": "importer.mjs",
   "license": "GPL-3.0-or-later",

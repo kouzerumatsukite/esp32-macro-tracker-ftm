@@ -1,12 +1,16 @@
 # FamiTracker importer for ESP32 Macro Tracker
 
-A plugin for [ESP32 Macro Tracker](https://kouzerumatsukite.github.io/esp32-macro-tracker/) that opens FamiTracker modules (`.ftm`, `.0cc`, `.dnm`) with 2A03, VRC6, VRC7, MMC5, N163 and Sunsoft 5B.
+A plugin for [ESP32 Macro Tracker](https://kouzerumatsukite.github.io/esp32-macro-tracker/) that opens FamiTracker modules (`.ftm`, `.0cc`, `.dnm`, and the text export, `.txt`) with 2A03, VRC6, VRC7, MMC5, N163 and Sunsoft 5B.
 
 **[Open the importer's own page](https://kouzerumatsukite.github.io/esp32-macro-tracker-ftm/)** to convert a module without the tracker.
 
 ## Expert conversion
 
 The usual conversion gives a small project with one voice per channel. In the tracker, **Open → Expert conversion** has more, all of it off until you choose it: drum samples as they are, richer waves from up to four voices, and finer envelopes. What they do is in [docs/conversion.md](docs/conversion.md#expert-conversion). It needs a tracker with [huge macros](https://github.com/kouzerumatsukite/esp32-macro-tracker/blob/main/docs/huge-macros.md); an older one just does not show the choices.
+
+## Text exports
+
+FamiTracker, 0CC and Dn can write a module as text (*File → Export text*), and other programs and people can write such a text too. The importer reads it into the same module as the binary form, so it sounds the same. It is known by its first line, `# FamiTracker text export`, whatever the file is called. A tracker that does not offer `.txt` files yet takes one that was renamed to `.ftm`.
 
 ## How the tracker finds it
 
