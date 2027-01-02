@@ -35,7 +35,7 @@ const MAGIC = ['FamiTracker Module', 'Dn-FamiTracker Module'];
 // A malformed module must not allocate arrays from unchecked 32-bit counts or tie up a worker forever.
 export const MAX_MODULE_BYTES = 16 * 1024 * 1024;
 const MAX_BLOCKS = 128, MAX_PATTERN_CELLS = 262144, MAX_SAMPLE_BYTES = 16384,
-  MAX_RAW_MACROS = 2048, MAX_RAW_STEPS = 1000000, MAX_CONVERSION_WORK = 4000000, MAX_SHARE_WORK = 64000000;
+  MAX_RAW_MACROS = 4096, MAX_RAW_STEPS = 1000000, MAX_CONVERSION_WORK = 4000000, MAX_SHARE_WORK = 200000000, MAX_SAMPLE_TICKS = 32768, MAX_DRAWN = 524288;   // real songs were seen to need up to 2951, 320 thousand, 930 thousand, 84 million, 7550 and 324 thousand
 const tooMuch = () => {throw new Error('This module is too complex to convert safely. Try a smaller song or the usual conversion choices.');};
 const latin = bytes => {let text = ''; for (let i = 0; i < bytes.length; i += 4096) text += String.fromCharCode(...bytes.subarray(i, i + 4096)); return text;};
 export const isFamiTracker = bytes => MAGIC.some(text => latin(bytes.subarray(0, text.length)) === text);
@@ -195,7 +195,7 @@ export function readFamiTracker(bytes) {
 // What File > Export text of FamiTracker, 0CC and Dn writes: a line for each thing, a keyword and its values. Read as strictly as they do,
 // and into the same module as the binary form. Keywords that change nothing here (comments, bookmarks, the FDS) are passed over.
 const NOTES = {C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11}, EFFECTS = {F: SPEED, B: JUMP, D: SKIP, C: HALT, E: EVOL, 3: PORTA, H: SWEEP_UP, I: SWEEP_DOWN, 0: ARPEGGIO, 4: VIBRATO, 7: TREMOLO, P: PITCH, G: DELAY, Z: DAC, 1: UP, 2: DOWN,
-  V: DUTY, Y: OFFSET, Q: SLIDE_UP, R: SLIDE_DOWN, A: VOLUME_SLIDE, S: CUT, X: RETRIGGER, M: DELAYED_VOLUME, W: DPCM_RATE, L: NOTE_RELEASE, O: GROOVE, T: TRANSPOSE, '=': 42, K: HARMONIC, N: VOLUME_TARGET};
+  V: DUTY, Y: OFFSET, Q: SLIDE_UP, R: SLIDE_DOWN, A: VOLUME_SLIDE, S: CUT, X: RETRIGGER, M: DELAYED_VOLUME, J: 28, W: DPCM_RATE, L: NOTE_RELEASE, O: GROOVE, T: TRANSPOSE, '=': 42, K: HARMONIC, N: VOLUME_TARGET};
 const CHIP_EFFECTS = {S5B: {H: ENV_SHAPE, I: ENV_HIGH, J: ENV_LOW, W: S5B_NOISE}, VRC7: {H: FM_PORT, I: FM_WRITE}, N163: {Z: 39}};
 const MACRO_CHIPS = {MACRO: '2A03', MACROVRC6: 'VRC6', MACRON163: 'N163', MACROS5B: 'S5B'}, INSTRUMENT_CHIPS = {INST2A03: '2A03', INSTVRC6: 'VRC6', INSTVRC7: 'VRC7', INSTN163: 'N163', INSTS5B: 'S5B'};
 const PASSED_OVER = new Set(['COMMENT', 'DETUNE', 'INSTFDS', 'FDSWAVE', 'FDSMOD', 'FDSMACRO', 'BOOKMARK', 'USEEXTERNALOPLL', 'OPLLPATCH']);
@@ -853,12 +853,12 @@ const octaves = new Map();
 // 2 for a wave that is the same one twice, and so on.
 const repeats = wave => [8, 4, 2].find(n => wave.length % n === 0 && wave.every((x, i) => x === wave[i % (wave.length / n)])) ?? 1;
 function waveSound(m, [period, number, level], waves) {
-  const wave = waves?.[Math.min(number, waves.length - 1)];
+  const at = Math.min(number, waves ? waves.length - 1 : 0), wave = waves?.[at];
   if (!level || !wave || !period) return [0, 128, 0, null];
   // All waves of an instrument count from the same octave, so that changing them does not jump. One that truly repeats is higher.
   if (!octaves.has(waves)) {const all = waves.map(w => wavePulse('n' + w, () => w)[0]), often = n => all.filter(x => x === n).length; octaves.set(waves, all.reduce((a, b) => often(b) > often(a) ? b : a));}
   const [times, duty, height] = wavePulse('n' + wave, () => wave, repeats(wave) > 1 ? 0 : octaves.get(waves));
-  return [pitchHz(m.cpu * period / (15 * 16384 * wave.length * m.n163) * times), duty, height * level * waveUnit(m.n163), null, ...(m.layered ? [shapeOf('n' + wave, () => wave, times, number ? shapeOf('n' + waves[Math.min(number, waves.length - 1) - 1], () => waves[Math.min(number, waves.length - 1) - 1], times) : null)] : [])];
+  return [pitchHz(m.cpu * period / (15 * 16384 * wave.length * m.n163) * times), duty, height * level * waveUnit(m.n163), null, ...(m.layered ? [shapeOf('n' + wave, () => wave, times, at > 0 ? shapeOf('n' + waves[at - 1], () => waves[at - 1], times) : null)] : [])];
 }
 // The waves of a patch from the plainest to the most bent one, each next to the one before.
 const fmShapes = new Map();
@@ -1058,7 +1058,7 @@ class Samples {
     const found = cell.note > 0 && this.find(cell); if (!found) return null;
     const rate = cell.fx.findLast(([e]) => e === DPCM_RATE)?.[1], {sample} = found, setting = rate === undefined ? found.setting : found.setting & 240 | rate & 15, first = dacOf(cell) ?? (found.first < 128 ? found.first : this.level), id = [found.id, setting, first].join('/');
     if (this.m.drawn) return this.draw(cell, voice, bank, sample, setting, first, found.id);
-    if (!this.made.has(id)) {if ((this.m.budget.samples += Math.min(256, Math.ceil(sample.bits.length * 8 * this.m.rate / sampleRate(this.m, setting)))) > 16384) tooMuch(); const steps = sampleSteps(this.m, sample, setting, first); this.made.set(id, bank.add(steps, setting & 128 ? 0 : steps.length - 1, (sample.name.replace(/\.dmc$/i, '') || 'Sample') + ' · sample'));}
+    if (!this.made.has(id)) {if ((this.m.budget.samples += Math.min(256, Math.ceil(sample.bits.length * 8 * this.m.rate / sampleRate(this.m, setting)))) > MAX_SAMPLE_TICKS) tooMuch(); const steps = sampleSteps(this.m, sample, setting, first); this.made.set(id, bank.add(steps, setting & 128 ? 0 : steps.length - 1, (sample.name.replace(/\.dmc$/i, '') || 'Sample') + ' · sample'));}
     this.playing = {wave: sampleWave(sample.bits, first), tick: sampleRate(this.m, setting) / this.m.rate, loop: setting & 128}; this.ticks = 0;
     const result = {base: Math.min(255, (cell.octave * 12 + cell.note - 1) * 4), macro: this.made.get(id), note: true};
     if (voice.volume !== 15) voice.volume = result.volume = 15;
@@ -1069,7 +1069,7 @@ class Samples {
     const {m} = this, start = plainStart(sample.bits, first), id = [sampleId, setting, start].join('/'), loops = setting & 128 ? roundTrips(m, sample.bits, setting, m.clock) : 0;
     if (!this.made.has(id)) {
       const estimated = Math.min(16383, Math.ceil(sample.bits.length * 8 * m.clock * (loops || 1) / sampleRate(m, setting)));
-      if ((m.budget.drawn += estimated * m.drawn) > 65536) tooMuch();
+      if ((m.budget.drawn += estimated * m.drawn) > MAX_DRAWN) tooMuch();
       const sound = sampleSound(m, sample.bits, setting, start, DRAWN, loops * 2).map(x => x * gain(m, 'DPCM')), half = loops ? sound.subarray(Math.round(sound.length / 2)) : sound;
       const all = drawSound(half, DRAWN, m.clock, m.full, m.drawn), name = (sample.name.replace(/\.dmc$/i, '') || 'Sample') + ' · sample';
       const made = all.map((steps, i) => {if (!loops) steps.push([0, 0, 0, 0, null, false]); return bank.add(steps, loops ? 0 : steps.length - 1, name + (i ? ' +' + i : ''), 1);});
