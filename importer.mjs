@@ -1,4 +1,4 @@
-// FamiTracker modules (.ftm, .0cc, .dnm and their text exports: 2A03, VRC6, VRC7, MMC5, N163 and 5B) as ESP32 Macro Tracker projects. See docs/conversion.md.
+// FamiTracker modules (.ftm, .0cc, .dnm and their text exports: 2A03, VRC6, VRC7, MMC5, N163 and 5B) and NSF files as ESP32 Macro Tracker projects. See docs/conversion.md and docs/nsf.md.
 // One file without imports: a library for Node and pages, and by itself a Web Worker, which is how the tracker runs it.
 //
 // The module is played the way FamiTracker's driver does, one tick at a time: periods, instrument sequences,
@@ -66,7 +66,7 @@ function channelsOf(chips, n163) {
 }
 export function readFamiTracker(bytes) {
   if (!(bytes instanceof Uint8Array) || !isFamiTracker(bytes) && !isFamiTrackerText(bytes)) throw new Error('This is not a FamiTracker module.');
-  if (bytes.byteLength > MAX_MODULE_BYTES) throw new Error('This FamiTracker module is larger than 16 MiB.');
+  if (bytes.byteLength > MAX_MODULE_BYTES) throw new Error('This file is larger than 16 MiB.');
   if (isFamiTrackerText(bytes)) return readText(bytes);
   const file = new Reader(bytes), blocks = Object.create(null);
   file.p = MAGIC.find(text => latin(bytes.subarray(0, text.length)) === text).length;
@@ -735,21 +735,25 @@ function sawPulse(step) {
 // triangle and noise. 7F makes them 7 dB quieter.
 const under = Array.from({length: 128}, (_, d) => (rest(15, 0, d) - rest(0, 0, d)) / rest(15, 0, 0));
 // The pulse closest to any other wave, given as one period: [how many times as high, duty, height for a wave of height 1].
-const wavePulses = new Map();
+const wavePulses = new Map(), pulseParts = new Map(), COS512 = Float64Array.from({length: 512}, (_, i) => Math.cos(2 * Math.PI * i / 512)), lowHeard = Float64Array.from({length: 33}, (_, i) => Math.min(1, (i + 1) / 4)), rootOf = Float64Array.from({length: 33}, (_, i) => Math.sqrt(i));
+// The partials of a pulse that is `times` times as high as the wave.
+function pulseOf(times, d) {
+  const id = times * 256 + d; if (!pulseParts.has(id)) pulseParts.set(id, Float64Array.from({length: 33}, (_, i) => !i || i % times ? 0 : 2 / Math.PI / (i / times) * Math.abs(Math.sin(Math.PI * i / times * d / 255)))); return pulseParts.get(id);
+}
 function wavePulse(name, draw, only = 0) {
   const id = name + '|' + only; if (wavePulses.has(id)) return wavePulses.get(id);
-  const wave = draw(), n = wave.length, most = Math.min(32, n >> 1), sum = f => {let total = 0; for (let i = 1; i <= most; i++) total += f(i); return total;};
-  const partials = new Float64Array(most + 1);
+  const wave = draw(), n = wave.length, most = Math.min(32, n >> 1), partials = new Float64Array(most + 1), turn = 512 % n ? null : 512 / n;
   for (let i = 1; i <= most; i++) {
-    let re = 0, im = 0; for (let k = 0; k < n; k++) {const w = TAU * (i * k % n) / n; re += wave[k] * Math.cos(w); im += wave[k] * Math.sin(w);}
+    let re = 0, im = 0; if (turn) for (let k = 0; k < n; k++) {const w = (i * k % n) * turn; re += wave[k] * COS512[w]; im += wave[k] * COS512[w + 384 & 511];} else for (let k = 0; k < n; k++) {const w = TAU * (i * k % n) / n; re += wave[k] * Math.cos(w); im += wave[k] * Math.sin(w);}
     partials[i] = Math.hypot(re, im) * 2 / n * (n < 256 ? Math.abs(Math.sin(Math.PI * i / n) / (Math.PI * i / n)) : 1);       // samples that stay until the next one
   }
   // The ear hears low partials less, and forgives missing high ones.
-  const heard = i => Math.min(1, (i + 1) / 4), all = sum(i => (partials[i] * heard(i)) ** 2), found = [];
+  let all = 0; for (let i = 1; i <= most; i++) all += (partials[i] * lowHeard[i]) ** 2; const found = [];
   for (let times = only || 1; times <= (only || 8); times++) for (let d = 16; d < 129; d += times === (only || 1) ? 2 : 6) {
-    const pulse = i => i % times ? 0 : 2 / Math.PI / (i / times) * Math.abs(Math.sin(Math.PI * i / times * d / 255));
-    const height = sum(i => partials[i] * pulse(i)) / sum(i => pulse(i) ** 2), error = sum(i => (partials[i] - pulse(i) * height) ** 2 * i ** .5);
-    found.push([error * (times === 1 ? 1 : 1.6), times, d, Math.sqrt(all / sum(i => (pulse(i) * heard(i)) ** 2))]);
+    const pulse = pulseOf(times, d); let like = 0, own = 0, loud = 0, error = 0;
+    for (let i = times; i <= most; i += times) {const p = pulse[i]; like += partials[i] * p; own += p * p; loud += (p * lowHeard[i]) ** 2;} const height = like / own;
+    for (let i = 1; i <= most; i++) error += (partials[i] - pulse[i] * height) ** 2 * rootOf[i];
+    found.push([error * (times === 1 ? 1 : 1.6), times, d, Math.sqrt(all / loud)]);
   }
   const best = all > 1e-12 ? found.reduce((a, b) => b[0] < a[0] ? b : a).slice(1) : [only || 1, 128, 0];
   wavePulses.set(id, best); return best;
@@ -759,7 +763,6 @@ function wavePulse(name, draw, only = 0) {
 // come close with 2, 3 or 4 pulses: each has a duty, a place in the wave, and a height. Phases of partials are free, nobody hears them.
 const PARTIALS = 24, GRID = 128, shapes = [], shapeIds = new Map();
 const heardAs = Float64Array.from({length: PARTIALS + 1}, (_, h) => h ? Math.min(1, (h + 1) / 4) ** 2 : 0), matters = Float64Array.from({length: PARTIALS + 1}, (_, h) => Math.sqrt(h));
-const COS512 = Float64Array.from({length: 512}, (_, i) => Math.cos(TAU * i / 512));
 const COS = Float64Array.from({length: 256}, (_, i) => Math.cos(TAU * i / 256)), SIN = Float64Array.from({length: 256}, (_, i) => Math.sin(TAU * i / 256));
 const pulsePartials = Array.from({length: GRID + 1}, (_, d) => {
   const list = new Float64Array(2 * PARTIALS + 2);
@@ -1446,37 +1449,539 @@ function convert(m, song, options = {}) {
   return {patterns: result, macros, needed, off, parts, most, names: ids.flatMap((c, v) => Array.from({length: amounts[v]}, (_, k) => VOICE_NAMES[m.channels[c]] + (k ? ' +' + k : ''))), loop, count: order.length, voices: ids.length + extraVoices, notes: [...notes], ticks: result.slice(0, order.length).reduce((n, p) => n + p.frames.reduce((a, b) => a + b), 0)};
 }
 
+// ==== NSF: songs that are programs ====
+// An NSF holds the program that plays the song on a console. So there is a small console here: it runs that program, and writes down what
+// every sound chip does in each tick. The notes, rows and macros are worked out from that, see docs/nsf.md.
+export const isNSF = bytes => bytes.length > 128 && latin(bytes.subarray(0, 5)) === 'NESM\x1a' || latin(bytes.subarray(0, 4)) === 'NSFE';
+const CHIP_BITS = {VRC6: 1, VRC7: 2, FDS: 4, MMC5: 8, N163: 16, S5B: 32};
+function japanese(bytes) {
+  const end = bytes.indexOf(0), part = bytes.subarray(0, end < 0 ? bytes.length : end); if (part.every(b => b < 128)) return latin(part).trim();
+  for (const code of ['utf-8', 'shift_jis', 'latin1']) try {return new TextDecoder(code, {fatal: true}).decode(part).trim();} catch {}
+  return '';
+}
+export function readNSF(bytes) {
+  const word = (b, at) => b[at] | b[at + 1] << 8, damaged = () => {throw new Error('This NSF file is damaged.');};
+  const nsf = {songs: 1, first: 0, title: '', artist: '', names: [], speed: 0, palSpeed: 0, banks: null, pal: false, chips: 0};
+  if (latin(bytes.subarray(0, 4)) === 'NSFE') {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    for (let at = 4; at + 8 <= bytes.length;) {
+      const size = view.getUint32(at, true), id = latin(bytes.subarray(at + 4, at + 8)), b = bytes.subarray(at + 8, at + 8 + size); if (at + 8 + size > bytes.length) damaged(); at += 8 + size;
+      const texts = () => {const list = []; for (let i = 0; i < b.length && list.length < 256;) {let end = b.indexOf(0, i); if (end < 0) end = b.length; list.push(japanese(b.subarray(i, end))); i = end + 1;} return list;};
+      if (id === 'INFO') {if (size < 8) damaged(); Object.assign(nsf, {load: word(b, 0), init: word(b, 2), play: word(b, 4), pal: (b[6] & 3) === 1, chips: b[7], songs: b[8] || 1, first: b[9] || 0});}
+      else if (id === 'DATA') nsf.data = b; else if (id === 'BANK') {nsf.banks = new Uint8Array(8); nsf.banks.set(b.subarray(0, 8));} else if (id === 'auth') [nsf.title = '', nsf.artist = ''] = texts(); else if (id === 'tlbl') nsf.names = texts();
+      else if (id === 'RATE') {nsf.speed = word(b, 0); nsf.palSpeed = b.length > 3 ? word(b, 2) : 0;} else if (id === 'NEND') break;
+    }
+  } else {
+    Object.assign(nsf, {songs: bytes[6] || 1, first: (bytes[7] || 1) - 1, load: word(bytes, 8), init: word(bytes, 10), play: word(bytes, 12), title: japanese(bytes.subarray(14, 46)), artist: japanese(bytes.subarray(46, 78)), speed: word(bytes, 0x6e), palSpeed: word(bytes, 0x78), pal: (bytes[0x7a] & 3) === 1, chips: bytes[0x7b], data: bytes.subarray(128)});
+    if (bytes.subarray(0x70, 0x78).some(Boolean)) nsf.banks = bytes.slice(0x70, 0x78);
+    const long = bytes[5] >= 2 ? bytes[0x7d] | bytes[0x7e] << 8 | bytes[0x7f] << 16 : 0; if (long && long < nsf.data.length) nsf.data = nsf.data.subarray(0, long);
+  }
+  if (!nsf.data?.length || nsf.load === undefined || nsf.load < 0x6000 && !nsf.banks) damaged();
+  if (/^<?\?+>?$/.test(nsf.title)) nsf.title = ''; if (/^<?\?+>?$/.test(nsf.artist)) nsf.artist = '';
+  const speed = (nsf.pal ? nsf.palSpeed : nsf.speed) || (nsf.pal ? 20000 : 16666), rate = 1e6 / speed, usual = nsf.pal ? 50 : 60;
+  nsf.rate = clamp(Math.abs(rate / usual - 1) < .008 ? usual : Math.round(rate * 1000) / 1000, 12, 1920);
+  return nsf;
+}
+
+// ---- The processor: a 6502 with its undocumented instructions, and the memory of an NSF player ----
+const LENGTHS = [10, 254, 20, 2, 40, 4, 80, 6, 160, 8, 60, 10, 14, 12, 26, 14, 12, 16, 24, 18, 48, 20, 96, 22, 192, 24, 72, 26, 16, 28, 32, 30];
+const CYCLES = Uint8Array.from('7628335532224466252844662427447766283355422244662528446624274477662833553222346625284466242744776628335542225466252844662427447726263333222244442626444425255555262633332222444425254444242444442628335522224466252844662427447726283355222244662528446624274477', Number);
+const HOME = 0x4f00;                                                   // where the calls of a player return to
+export class Console {
+  constructor(nsf) {
+    this.nsf = nsf; this.ram = new Uint8Array(0x800); this.work = new Uint8Array(0x2000); this.extra = new Uint8Array(0x400); this.cpu = nsf.pal ? 1662607 : 1789773; this.fdsRam = nsf.chips & 4 ? new Uint8Array(0x8000) : null;
+    const start = nsf.banks ? nsf.load & 0xfff : nsf.load & 0x7fff, size = Math.ceil((start + nsf.data.length) / 4096) * 4096; this.rom = new Uint8Array(Math.max(nsf.banks ? size : 0x8000, 0x1000));
+    if (!nsf.banks && nsf.load < 0x8000) {this.work.set(nsf.data.subarray(0, 0x8000 - nsf.load), nsf.load - 0x6000); if (nsf.data.length > 0x8000 - nsf.load) this.rom.set(nsf.data.subarray(0x8000 - nsf.load, 0x10000 - nsf.load));}
+    else this.rom.set(nsf.data.subarray(0, this.rom.length - start), start);
+    this.bank = new Int32Array(8); for (let i = 0; i < 8; i++) this.bank[i] = this.page(nsf.banks ? nsf.banks[i] : i);
+    if (this.fdsRam) for (let i = 0; i < 8; i++) this.toRam(i);
+    if (this.fdsRam && nsf.banks) for (let i = 6; i < 8; i++) this.work.set(this.rom.subarray(this.page(nsf.banks[i]), this.page(nsf.banks[i]) + 4096), (i - 6) * 4096);
+    Object.assign(this, {a: 0, x: 0, y: 0, s: 255, pc: HOME, n: 0, z: 1, c: 0, v: 0, d: 0, i: 1, time: 0, busy: false, mul: [0, 0], jammed: false});
+    this.chips = new Chips(this, nsf);
+  }
+  page(number) {const pages = this.rom.length / 4096; return number % pages * 4096;}
+  toRam(i) {this.fdsRam.set(this.rom.subarray(this.bank[i], this.bank[i] + 4096), i * 4096);}
+  read(at) {
+    if (at >= 0x8000) return this.fdsRam ? this.fdsRam[at - 0x8000] : this.rom[this.bank[at >> 12 & 7] + (at & 4095)];
+    if (at < 0x2000) return this.ram[at & 0x7ff];
+    if (at >= 0x6000) return this.work[at - 0x6000];
+    if (at === 0x5205) return this.mul[0] * this.mul[1] & 255; if (at === 0x5206) return this.mul[0] * this.mul[1] >> 8;
+    if (at >= 0x5c00 && at < 0x5ff6) return this.extra[at - 0x5c00];
+    return this.chips.read(at);
+  }
+  write(at, v) {
+    if (at < 0x2000) {this.ram[at & 0x7ff] = v; return;}
+    if (at >= 0x6000 && at < 0x8000) {this.work[at - 0x6000] = v; return;}
+    if (at >= 0x5ff6 && at < 0x6000) {
+      if (at >= 0x5ff8) {if (this.nsf.banks) {this.bank[at & 7] = this.page(v); if (this.fdsRam) this.toRam(at & 7);}} else if (this.fdsRam) this.work.set(this.rom.subarray(this.page(v), this.page(v) + 4096), (at - 0x5ff6) * 4096); return;
+    }
+    if (at === 0x5205 || at === 0x5206) {this.mul[at - 0x5205] = v; return;} if (at >= 0x5c00 && at < 0x5ff6) {this.extra[at - 0x5c00] = v; return;}
+    if (this.fdsRam && at >= 0x8000 && at < 0xe000) this.fdsRam[at - 0x8000] = v;
+    if (at >= 0x4000) this.chips.write(at, v);
+  }
+  push(v) {this.ram[256 + this.s] = v; this.s = this.s - 1 & 255;}
+  pull() {this.s = this.s + 1 & 255; return this.ram[256 + this.s];}
+  flags() {return (this.n & 128) | (this.v ? 64 : 0) | 48 | (this.d ? 8 : 0) | (this.i ? 4 : 0) | (this.z ? 0 : 2) | this.c;}
+  setFlags(p) {this.n = p & 128; this.v = p & 64; this.d = p & 8; this.i = p & 4; this.z = p & 2 ? 0 : 1; this.c = p & 1;}
+  call(at, a = 0, x = 0) {this.a = a; this.x = x; this.y = 0; this.push(HOME - 1 >> 8); this.push(HOME - 1 & 255); this.pc = at; this.busy = true; this.jammed = false;}
+  // Until the call returns, or this many cycles are over. n and z hold the last result: z is 0 if it was zero.
+  run(cycles) {
+    const until = this.time + cycles; let {a, x, y, pc, time} = this;
+    const rd = at => this.read(at), word = at => this.read(at) | this.read(at + 1 & 0xffff) << 8, zero = at => this.ram[at & 255] | this.ram[at + 1 & 255] << 8;
+    const adc = v => {const sum = a + v + this.c; this.v = ~(a ^ v) & (a ^ sum) & 128; this.c = +(sum > 255); a = this.n = this.z = sum & 255;};
+    const compare = (r, v) => {this.c = +(r >= v); this.n = this.z = r - v & 255;};
+    while (time < until) {
+      if (pc === HOME) {this.busy = false; break;}
+      const op = rd(pc), low = op & 31; pc = pc + 1 & 0xffff; time += CYCLES[op]; let at = -1;
+      // Where the operand is.
+      if (low === 1 || low === 3) {at = zero(rd(pc) + x); pc++;} else if (low < 8 && low > 3) at = rd(pc++); else if (low === 9 && op !== 0x89 || low === 11) at = pc++; else if (low > 11 && low < 16) {if (op !== 0x6c) {at = word(pc); pc += 2;}}
+      else if (low === 17 || low === 19) {at = zero(rd(pc++)) + y & 0xffff;} else if (low > 19 && low < 24) at = rd(pc++) + (op === 0x96 || op === 0x97 || op === 0xb6 || op === 0xb7 ? y : x) & 255;
+      else if (low === 25 || low === 27) {at = word(pc) + y & 0xffff; pc += 2;} else if (low > 27) {at = word(pc) + (op === 0x9e || op === 0x9f || op === 0xbe || op === 0xbf ? y : x) & 0xffff; pc += 2;}
+      pc &= 0xffff;
+      this.time = time;
+      const kind = op & 3, group = op >> 5;
+      if (kind === 1 && op !== 0x89) switch (group) {
+        case 0: a |= rd(at); this.n = this.z = a; break; case 1: a &= rd(at); this.n = this.z = a; break; case 2: a ^= rd(at); this.n = this.z = a; break; case 3: adc(rd(at)); break;
+        case 4: this.write(at, a); break; case 5: a = this.n = this.z = rd(at); break; case 6: compare(a, rd(at)); break; default: adc(rd(at) ^ 255);
+      } else if (low === 16) {
+        const by = rd(pc) << 24 >> 24, flag = group < 2 ? this.n & 128 : group < 4 ? this.v : group < 6 ? this.c : !this.z; pc = pc + 1 & 0xffff;
+        if (group & 1 ? flag : !flag) {pc = pc + by & 0xffff; time++;}
+      } else if (kind === 3) {
+        if (low === 11) switch (group) {                               // undocumented, with a value
+          case 0: case 1: a &= rd(at); this.n = this.z = a; this.c = a >> 7; break; case 2: a &= rd(at); this.c = a & 1; a >>= 1; this.n = this.z = a; break;
+          case 3: a = (a & rd(at)) >> 1 | this.c << 7; this.n = this.z = a; this.c = a >> 6 & 1; this.v = (a >> 6 ^ a >> 5) & 1; break; case 4: a = x & rd(at); this.n = this.z = a; break; case 5: a = x = this.n = this.z = rd(at); break;
+          case 6: {const sum = (a & x) - rd(at); this.c = +(sum >= 0); x = this.n = this.z = sum & 255; break;} default: adc(rd(at) ^ 255);
+        } else if (group === 4) {if (low < 16 || op === 0x97) this.write(at, a & x);} else if (group === 5) a = x = this.n = this.z = rd(at); else {
+          let v = rd(at), old = this.c;
+          if (group === 6) {v = v - 1 & 255; this.write(at, v); compare(a, v);} else if (group === 7) {v = v + 1 & 255; this.write(at, v); adc(v ^ 255);}
+          else {if (group < 2) {this.c = v >> 7; v = v << 1 & 255 | (group ? old : 0);} else {this.c = v & 1; v = v >> 1 | (group === 3 ? old << 7 : 0);} this.write(at, v); if (group === 0) a |= v; else if (group === 1) a &= v; else if (group === 2) a ^= v; if (group === 3) adc(v); else this.n = this.z = a;}
+        }
+      } else if (kind === 2 && low !== 2 && low !== 18 && low !== 26) {
+        if (group === 4) {if (low === 10) a = this.n = this.z = x; else if (low < 28) this.write(at, x);} else if (group === 5) {x = low === 10 ? a : rd(at); this.n = this.z = x;}
+        else if (group > 5) {if (low === 10) {if (group === 6) x = this.n = this.z = x - 1 & 255;} else {const v = rd(at) + (group === 6 ? -1 : 1) & 255; this.write(at, v); this.n = this.z = v;}}
+        else {
+          let v = low === 10 ? a : rd(at); const old = this.c;
+          if (group < 2) {this.c = v >> 7; v = v << 1 & 255 | (group ? old : 0);} else {this.c = v & 1; v = v >> 1 | (group === 3 ? old << 7 : 0);}
+          this.n = this.z = v; if (low === 10) a = v; else this.write(at, v);
+        }
+      } else switch (op) {
+        case 0x00: this.jammed = true; this.time = until; Object.assign(this, {a, x, y, pc}); return;
+        case 0x20: {const to = word(pc), back = pc + 1; this.push(back >> 8 & 255); this.push(back & 255); pc = to; break;}
+        case 0x40: this.setFlags(this.pull()); pc = this.pull(); pc |= this.pull() << 8; break; case 0x60: pc = this.pull(); pc = (pc | this.pull() << 8) + 1 & 0xffff; break;
+        case 0x4c: pc = at; break; case 0x6c: {const p = word(pc); pc = rd(p) | rd(p & 0xff00 | p + 1 & 255) << 8; break;}
+        case 0x08: this.push(this.flags()); break; case 0x28: this.setFlags(this.pull()); break; case 0x48: this.push(a); break; case 0x68: a = this.n = this.z = this.pull(); break;
+        case 0x18: this.c = 0; break; case 0x38: this.c = 1; break; case 0x58: this.i = 0; break; case 0x78: this.i = 1; break; case 0xb8: this.v = 0; break; case 0xd8: this.d = 0; break; case 0xf8: this.d = 1; break;
+        case 0x24: case 0x2c: {const v = rd(at); this.n = v; this.v = v & 64; this.z = v & a; break;}
+        case 0x84: case 0x94: case 0x8c: this.write(at, y); break; case 0xa0: y = this.n = this.z = rd(pc); pc = pc + 1 & 0xffff; break; case 0xa4: case 0xb4: case 0xac: case 0xbc: y = this.n = this.z = rd(at); break;
+        case 0xc0: compare(y, rd(pc)); pc = pc + 1 & 0xffff; break; case 0xc4: case 0xcc: compare(y, rd(at)); break; case 0xe0: compare(x, rd(pc)); pc = pc + 1 & 0xffff; break; case 0xe4: case 0xec: compare(x, rd(at)); break;
+        case 0xa2: x = this.n = this.z = rd(pc); pc = pc + 1 & 0xffff; break; case 0x88: y = this.n = this.z = y - 1 & 255; break; case 0xc8: y = this.n = this.z = y + 1 & 255; break; case 0xe8: x = this.n = this.z = x + 1 & 255; break;
+        case 0xa8: y = this.n = this.z = a; break; case 0x98: a = this.n = this.z = y; break; case 0xba: x = this.n = this.z = this.s; break; case 0x9a: this.s = x; break;
+        case 0x80: case 0x82: case 0x89: case 0xc2: case 0xe2: pc = pc + 1 & 0xffff; break;
+        default: if ((op & 31) === 18 || (op & 31) === 2) {this.jammed = true; this.time = until; Object.assign(this, {a, x, y, pc}); return;}     // the processor stops for good
+      }
+    }
+    Object.assign(this, {a, x, y, pc}); this.time = Math.max(time, this.time);
+  }
+}
+
+// ---- The sound chips ----
+class Envelope {                                                       // the volume of a pulse or the noise, as set or falling by itself
+  value = 0; fall = 15; wait = 0; fresh = false; length = 0; halt = false; on = false; fixed = false;
+  set(v) {this.value = v & 15; this.fixed = Boolean(v & 16); this.halt = Boolean(v & 32);}
+  strike(v) {if (this.on) this.length = LENGTHS[v >> 3]; this.fresh = true;}
+  enable(on) {this.on = on; if (!on) this.length = 0;}
+  quarter() {if (this.fresh) {this.fresh = false; this.fall = 15; this.wait = this.value;} else if (this.wait-- <= 0) {this.wait = this.value; if (this.fall) this.fall--; else if (this.halt) this.fall = 15;}}
+  half() {if (this.length && !this.halt) this.length--;}
+  get level() {return this.length ? this.fixed ? this.value : this.fresh ? 15 : this.fall : 0;}
+}
+class Chips {
+  constructor(console, nsf) {
+    const pulse = () => ({env: new Envelope(), duty: 0, period: 0, sweep: 0, wait: 0, reload: false, hits: 0});
+    Object.assign(this, {console, nsf, pulses: [pulse(), pulse(), pulse(), pulse()], noise: {env: new Envelope(), period: 0, short: 0, hits: 0}, tri: {period: 0, length: 0, on: false, halt: false, linear: 0, load: 0, reload: false, hits: 0}, phase: 0, step: 0, five: false,
+      dmc: {setting: 0, level: 0, address: 0, size: 0, left: 0}, samples: [], written: 0, direct: 0, vrc6: new Uint8Array(12), vrc6Scale: 0, n163: new Uint8Array(128), n163At: 0, n163Hits: 0, psg: new Uint8Array(16), psgAt: 0, psgAge: 0, fmAt: 0, fm: null, fmOwn: [0, 0, 0, 0, 0, 0, 0, 0], fmRegs: new Uint8Array(64), fds: null});
+    if (nsf.chips & 2) this.fm = Array.from({length: 6}, () => new FM());
+    if (nsf.chips & 4) this.fds = {wave: new Uint8Array(64), open: false, period: 0, halt: false, volume: 0, volumeSet: 0, mod: 0, modSet: 0, modPeriod: 0, modHalt: true, table: new Uint8Array(64), tableAt: 0, modAt: 0, sweep: 0, master: 0, speed: 255, wait: 0, modWait: 0, hits: 0, name: null, envOff: false};
+  }
+  read(at) {
+    if (at === 0x4015) {let v = 0; [this.pulses[0].env, this.pulses[1].env].forEach((e, i) => {if (e.length) v |= 1 << i;}); if (this.tri.length) v |= 4; if (this.noise.env.length) v |= 8; if (this.dmc.left > 0) v |= 16; return v;}
+    if (at === 0x4800 && this.nsf.chips & 16) {const v = this.n163[this.n163At & 127]; if (this.n163At & 128) this.n163At = 128 | this.n163At + 1 & 127; return v;}
+    if (this.fds && at >= 0x4040 && at < 0x4080) return this.fds.wave[at & 63]; if (this.fds && at === 0x4090) return this.fds.volume; if (this.fds && at === 0x4092) return this.fds.mod;
+    return at >> 8 & 255;
+  }
+  write(at, v) {
+    if (at < 0x4018) {
+      if (at < 0x4008) {this.pulse(this.pulses[at >> 2 & 1], at & 3, v, true); return;}
+      const {tri, noise, dmc} = this;
+      switch (at) {
+        case 0x4008: tri.halt = Boolean(v & 128); tri.load = v & 127; break; case 0x400a: tri.period = tri.period & 0x700 | v; break; case 0x400b: tri.period = tri.period & 255 | (v & 7) << 8; if (tri.on) tri.length = LENGTHS[v >> 3]; tri.reload = true; tri.hits++; break;
+        case 0x400c: noise.env.set(v); break; case 0x400e: noise.period = v & 15; noise.short = v >> 7; break; case 0x400f: noise.env.strike(v); noise.hits++; break;
+        case 0x4010: dmc.setting = v; break; case 0x4011: dmc.level = v & 127; this.written++; break; case 0x4012: dmc.address = 0xc000 + v * 64; break; case 0x4013: dmc.size = v * 16 + 1; break;
+        case 0x4015: this.pulses[0].env.enable(Boolean(v & 1)); this.pulses[1].env.enable(Boolean(v & 2)); tri.on = Boolean(v & 4); if (!tri.on) tri.length = 0; noise.env.enable(Boolean(v & 8));
+          if (!(v & 16)) {if (dmc.left > 0) this.samples.push(null); dmc.left = 0;} else if (dmc.left <= 0) {
+            const bits = new Uint8Array(dmc.size); for (let i = 0; i < dmc.size; i++) bits[i] = this.console.read(0x8000 | dmc.address + i & 0x7fff); dmc.left = dmc.size * 8; this.samples.push({bits, setting: dmc.setting & 15 | (dmc.setting & 64 ? 128 : 0), first: dmc.level});
+          } break;
+        case 0x4017: this.five = Boolean(v & 128); this.phase = 0; this.step = 0; if (this.five) {this.quarter(); this.half();}
+      } return;
+    }
+    const {chips} = this.nsf;
+    if (at < 0x40a0) {if (this.fds) this.fdsWrite(at, v); return;}
+    if (chips & 8) {if (at >= 0x5000 && at < 0x5008) {this.pulse(this.pulses[2 + (at >> 2 & 1)], at & 3, v, false); return;} if (at === 0x5015) {this.pulses[2].env.enable(Boolean(v & 1)); this.pulses[3].env.enable(Boolean(v & 2)); return;} if (at === 0x5011) this.written++;}
+    if (chips & 16) {
+      if (at >= 0x4800 && at < 0x5000) {this.n163[this.n163At & 127] = v; if (this.n163At & 128) this.n163At = 128 | this.n163At + 1 & 127; return;} if (at >= 0xf800) {this.n163At = v; return;}
+    }
+    if (chips & 1) {const bank = at >> 12, reg = at & 0xfff; if (bank > 8 && bank < 12 && reg < 3) {this.vrc6[(bank - 9) * 4 + reg] = v; return;} if (at === 0x9003) {this.vrc6Scale = v; return;}}
+    if (chips & 2) {if (at === 0x9010) {this.fmAt = v; return;} if (at === 0x9030) {this.fmWrite(this.fmAt & 63, v); return;}}
+    if (chips & 32) {if (at >= 0xc000 && at < 0xe000) this.psgAt = v & 15; else if (at >= 0xe000) {this.psg[this.psgAt] = v; if (this.psgAt === 13) this.psgAge = 0;}}
+  }
+  pulse(p, reg, v, swept) {
+    if (reg === 0) {p.duty = v >> 6; p.env.set(v);} else if (reg === 1) {if (swept) {p.sweep = v; p.reload = true;}} else if (reg === 2) p.period = p.period & 0x700 | v; else {p.period = p.period & 255 | (v & 7) << 8; p.env.strike(v); p.hits++;}
+  }
+  fmWrite(reg, v) {
+    if (reg < 8) {this.fmOwn[reg] = v; for (const fm of this.fm) fm.own = [...this.fmOwn]; return;}
+    const c = reg & 15, row = reg >> 4; if (c > 5 || !row) return; const r = this.fmRegs, was = r[32 + c]; r[reg] = v; const fm = this.fm[c], on = r[32 + c];
+    if (row === 2) {if (was & 16 && !(v & 16)) fm.release(Boolean(v & 32)); else if (v & 16 && !(was & 16)) {fm.press(false); fm.hits = (fm.hits ?? 0) + 1;}}
+    fm.set(r[48 + c] >> 4, r[16 + c] | (on & 1) << 8, on >> 1 & 7, 15 - (r[48 + c] & 15));
+  }
+  fdsWrite(at, v) {
+    const f = this.fds;
+    if (at >= 0x4040 && at < 0x4080) {if (f.open) {f.wave[at & 63] = v & 63; f.name = null;} return;}
+    switch (at) {
+      case 0x4080: f.volumeSet = v; if (v & 128) f.volume = v & 63; f.wait = 0; break; case 0x4082: f.period = f.period & 0xf00 | v; break; case 0x4083: f.period = f.period & 255 | (v & 15) << 8; f.halt = Boolean(v & 128); f.envOff = Boolean(v & 64); if (f.halt) f.hits++; break;
+      case 0x4084: f.modSet = v; if (v & 128) f.mod = v & 63; f.modWait = 0; break; case 0x4085: f.sweep = (v & 127) << 25 >> 25; break; case 0x4086: f.modPeriod = f.modPeriod & 0xf00 | v; break; case 0x4087: f.modPeriod = f.modPeriod & 255 | (v & 15) << 8; f.modHalt = Boolean(v & 128); if (f.modHalt) f.modAt = Math.floor(f.modAt); break;
+      case 0x4088: if (f.modHalt) {f.table[f.tableAt & 63] = f.table[f.tableAt + 1 & 63] = v & 7; f.tableAt = f.tableAt + 2 & 63; f.modAt = f.tableAt;} break; case 0x4089: f.master = v & 3; f.open = Boolean(v & 128); break; case 0x408a: f.speed = v;
+    }
+  }
+  quarter() {
+    for (const p of this.pulses) p.env.quarter(); this.noise.env.quarter(); const t = this.tri; if (t.reload) t.linear = t.load; else if (t.linear) t.linear--; if (!t.halt) t.reload = false;
+  }
+  half() {
+    for (const p of this.pulses) p.env.half(); this.noise.env.half(); if (this.tri.length && !this.tri.halt) this.tri.length--;
+    for (let i = 0; i < 2; i++) {
+      const p = this.pulses[i], to = this.target(i); if (p.wait === 0 && p.sweep & 128 && p.sweep & 7 && p.period >= 8 && to < 0x800) p.period = Math.max(0, to);
+      if (p.wait === 0 || p.reload) {p.wait = p.sweep >> 4 & 7; p.reload = false;} else p.wait--;
+    }
+  }
+  target(i) {const p = this.pulses[i], by = p.period >> (p.sweep & 7); return p.sweep & 8 ? p.period - by - (i ? 0 : 1) : p.period + by;}
+  // What sounds right now: an out like those of the driver for each channel, [period, duty, level], or null for silence.
+  get now() {
+    const out = [], pulse = (p, i) => {const level = p.env.level; return level && (i > 1 || p.period >= 8 && this.target(i) < 0x800) ? [p.period, p.duty, level] : null;};
+    out[0] = pulse(this.pulses[0], 0); out[1] = pulse(this.pulses[1], 1); out[2] = this.tri.length && (this.tri.reload ? this.tri.load : this.tri.linear) > (this.tri.halt ? 0 : 1) && this.tri.period > 1 ? [this.tri.period, 0, 1] : null; out[3] = this.noise.env.level ? [this.noise.period, this.noise.short, this.noise.env.level] : null;
+    const {chips} = this.nsf;
+    if (chips & 1) {
+      const r = this.vrc6, by = this.vrc6Scale & 4 ? 8 : this.vrc6Scale & 2 ? 4 : 0, stop = this.vrc6Scale & 1;
+      for (let i = 0; i < 2; i++) out[5 + i] = r[i * 4 + 2] & 128 && !stop && !(r[i * 4] & 128) && r[i * 4] & 15 ? [(r[i * 4 + 1] | (r[i * 4 + 2] & 15) << 8) >> by, r[i * 4] >> 4 & 7, r[i * 4] & 15] : null;
+      out[7] = r[10] & 128 && !stop && r[8] & 63 ? [(r[9] | (r[10] & 15) << 8) >> by, 0, r[8] & 63] : null;
+    }
+    if (chips & 8) {out[8] = pulse(this.pulses[2], 2); out[9] = pulse(this.pulses[3], 3);}
+    if (chips & 16) {
+      const r = this.n163, n = (r[127] >> 4 & 7) + 1; this.n163Count = n;
+      for (let i = 0; i < 8; i++) {                                    // the last of the chip is the first of FamiTracker
+        const at = 120 - i * 8, step = r[at] | r[at + 2] << 8 | (r[at + 4] & 3) << 16, size = 256 - (r[at + 4] & 252), level = r[at + 7] & 15; if (i >= n || !level || !step) {out[11 + i] = null; continue;}
+        out[11 + i] = [step / 4, 0, level, size, r[at + 6]];
+      }
+    }
+    if (chips & 2) this.fm.forEach((fm, i) => {const sound = fm.sound(); out[20 + i] = sound.loud && fm.number ? [0, 0, 0, sound] : null;});
+    if (chips & 32) for (let i = 0; i < 3; i++) {
+      const r = this.psg, duty = (r[7] >> i & 1 ? 0 : SQUARE) | (r[7] >> 3 + i & 1 ? 0 : NOISY) | (r[8 + i] & 16 ? ENVELOPE : 0), level = r[8 + i] & 16 ? 15 : r[8 + i] & 15;
+      out[26 + i] = level && duty & (SQUARE | NOISY) ? [r[i * 2] | (r[i * 2 + 1] & 15) << 8, duty, level] : null;
+    }
+    if (this.fds) {const f = this.fds; out[19] = f.halt || f.open || !f.volume || !f.period ? null : [f.period * this.bend(), 0, Math.min(32, f.volume) * [1, 2 / 3, .5, .4][f.master]];}
+    return out;
+  }
+  // The pitch of the FDS is bent by a table, which goes round slowly for a vibrato, or so fast that it is the sound.
+  bend() {
+    const f = this.fds; if (f.modHalt || !f.modPeriod || !f.mod) return f.mod && f.sweep && f.modHalt ? this.bentBy(f.sweep) : 1;
+    const turns = this.console.cpu * f.modPeriod / 65536 / this.nsf.rate; if (turns < 32) return this.bentBy(f.sweep);
+    let sum = 0, sweep = 0; for (let i = 0; i < 64; i++) {const step = f.table[i]; sweep = step === 4 ? 0 : sweep + [0, 1, 2, 4, 0, -4, -2, -1][step]; sum += this.bentBy(sweep << 25 >> 25);} return sum / 64;
+  }
+  bentBy(sweep) {
+    const f = this.fds; let t = sweep * f.mod, rest = t & 15; t >>= 4; if (rest && !(t & 128)) t += sweep < 0 ? -1 : 2; while (t >= 192) t -= 256; while (t < -64) t += 256; return Math.max(0, 1 + t / 64);
+  }
+  // Everything that runs by itself, for one tick.
+  tick(cycles) {
+    const frame = this.console.cpu / 240; this.phase += cycles;
+    while (this.phase >= frame) {this.phase -= frame; this.step = (this.step + 1) % (this.five ? 5 : 4); if (this.five && this.step === 4) continue; this.quarter(); if (this.five ? this.step === 0 || this.step === 2 : this.step % 2 === 0) this.half();}
+    if (this.dmc.left > 0) {this.dmc.left -= cycles / (this.nsf.pal ? DPCM_PAL : DPCM_RATES)[this.dmc.setting & 15]; if (this.dmc.setting & 64) this.dmc.left = Math.max(1, this.dmc.left);}
+    this.psgAge++; this.fm?.forEach(fm => fm.run(Math.round(49716 / this.nsf.rate)));
+    if (this.fds) {
+      const f = this.fds;
+      if (!f.halt && !f.envOff && f.speed) {
+        for (const [set, value, wait] of [[f.volumeSet, 'volume', 'wait'], [f.modSet, 'mod', 'modWait']]) if (!(set & 128)) {f[wait] += cycles; const each = 8 * ((set & 63) + 1) * (f.speed + 1); while (f[wait] >= each) {f[wait] -= each; if (set & 64) {if (f[value] < 32) f[value]++;} else if (f[value]) f[value]--;}}
+      }
+      if (!f.modHalt) {const from = Math.floor(f.modAt); f.modAt += cycles * f.modPeriod / 65536; for (let i = from, n = 0; i < Math.floor(f.modAt) && n < 64; i++, n++) {const step = f.table[i & 63]; f.sweep = step === 4 ? 0 : f.sweep + [0, 1, 2, 4, 0, -4, -2, -1][step] << 25 >> 25;} f.modAt %= 64;}
+    }
+  }
+  hitsOf(id) {return id < 2 ? this.pulses[id].hits : id === 2 ? this.tri.hits : id === 3 ? this.noise.hits : id === 8 || id === 9 ? this.pulses[id - 6].hits : id > 19 && id < 26 ? this.fm[id - 20].hits ?? 0 : id === 19 ? this.fds.hits : 0;}
+}
+
+// ---- Listening ----
+// Plays the song and writes down the sound of each channel: pitch * 256, duty, height, noise value or -1, shape or -1, and whether it was struck.
+const MAX_NSF_MINUTES = 8, SAME = 256;
+class Track {
+  constructor(id, room) {Object.assign(this, {id, pitch: new Int32Array(room), duty: new Uint8Array(room), height: new Float32Array(room), noise: new Int16Array(room).fill(-1), shape: new Int32Array(room).fill(-1), hit: new Uint8Array(room), times: 0, before: 0, heard: 0});}
+  same(a, b) {return this.height[a] === this.height[b] && (!this.height[a] || this.pitch[a] === this.pitch[b] && this.duty[a] === this.duty[b] && this.noise[a] === this.noise[b] && this.shape[a] === this.shape[b]);}
+  copy(from, to) {for (const key of ['pitch', 'duty', 'height', 'noise', 'shape', 'hit']) this[key][to] = this[key][from];}
+}
+export function listen(nsf, number, options = {}) {
+  const tv = new Console(nsf), {chips} = tv, cycles = tv.cpu / nsf.rate, most = Math.min(200000, Math.ceil((options.minutes ?? MAX_NSF_MINUTES) * 60 * nsf.rate)), room = most + 1024;
+  const ids = channelsOf(nsf.chips & 59, 8); if (nsf.chips & 4) ids.push(19);
+  const m = {cpu: tv.cpu, pal: nsf.pal, rate: nsf.rate, channels: ids, n163: 1, layered: options.layered, levels: {}, samples: {size: 0}, budget: {work: 0, samples: 0, drawn: 0}};
+  for (let at = 0x4000; at < 0x4014; at++) chips.write(at, 0); chips.write(0x4015, 15); chips.write(0x4017, 64); if (chips.fds) {chips.fdsWrite(0x408a, 232); chips.fdsWrite(0x4089, 0);}
+  tv.call(nsf.init, number, +nsf.pal); for (let i = 0; tv.busy && i < 600; i++) {tv.run(cycles); if (tv.jammed) throw new Error('The program of this NSF stopped working before the song began.');}
+  const tracks = new Map(ids.filter(id => id !== 4).map(id => [id, new Track(id, room)])), samples = [], seen = new Map(), words = [new Uint32Array(tv.ram.buffer), new Uint32Array(tv.work.buffer), new Uint32Array(tv.extra.buffer)], waves = new Map(), last = new Map();
+  const wave = (key, draw) => {if (!waves.has(key)) waves.set(key, {values: draw(), name: key}); return waves.get(key);};
+  // A wave is heard as its closest pulse. While a note lasts, that stays in the same octave.
+  const waved = (track, name, values, hz, height) => {
+    const free = !track.before || repeats(values) > 1, [times, duty, tall] = wavePulse(name, () => values, free ? 0 : track.times || 0); if (free) track.times = times;
+    return [pitchHz(hz * times), duty, height * tall, null, ...(m.layered ? [shapeOf(name, () => values, times)] : [])];
+  };
+  let end = 0, loop = null, quiet = 0, raw = 0, ran = tv.busy, stuck = 0; chips.samples.length = 0; chips.written = 0; for (const t of tracks.values()) last.set(t, chips.hitsOf(t.id));
+  for (let t = 0; t < most; t++) {
+    const began = tv.time; if (!tv.busy) tv.call(nsf.play); tv.run(cycles); if (tv.busy) ran = true; if (tv.jammed && ++stuck > 2) {end = t; break;}
+    for (const s of chips.samples) samples.push({tick: t, sample: s}); if (chips.samples.length) chips.samples.length = 0; if (chips.written > 8) raw++; chips.written = 0;
+    const out = chips.now, dac = chips.dmc.left > 0 || samples.length && samples.at(-1).sample ? 0 : chips.dmc.level; let loud = false; m.n163 = chips.n163Count ?? 1;
+    for (const track of tracks.values()) {
+      const o = out[track.id], kind = KINDS[track.id], hits = chips.hitsOf(track.id); let sound = null; if (hits !== last.get(track)) {track.hit[t] = 1; last.set(track, hits);}
+      if (o) {
+        if (kind === 'N163') {
+          const [period, , level, size, at] = o, r = chips.n163; let key = 'n'; const list = new Array(size); for (let k = 0; k < size; k++) {const i = at + k & 255; key += (list[k] = r[i >> 1] >> (i & 1 ? 4 : 0) & 15) + ',';}
+          const w = wave(key, () => list); if (list.some(x => x !== list[0])) sound = waved(track, w.name, w.values, m.cpu * period / (15 * 16384 * size * m.n163), level * waveUnit(m.n163));
+        } else if (track.id === 19) {
+          const f = chips.fds; if (f.name === null) f.name = wave('d' + f.wave, () => Array.from(f.wave)); if (f.wave.some(x => x !== f.wave[0])) sound = waved(track, f.name.name, f.name.values, m.cpu * o[0] / 65536 / 64, o[2] * 2.4 * PULSE_TOP / (32 * 63));
+        } else if (kind === 'S5B') sound = psgSound(m, o, {shape: chips.psg[13] & 15, high: chips.psg[12], low: chips.psg[11], noise: (chips.psg[6] & 31) ^ 31, at: chips.psgAge + 1});
+        else sound = pwm(m, kind, o, {dac});
+      }
+      // Nobody hears a tone below 19 Hz.
+      if (sound && sound[2] > 0 && (sound[3] !== null || sound[0] > -9216)) {track.pitch[t] = sound[0]; track.duty[t] = sound[1]; track.height[t] = sound[2]; track.noise[t] = sound[3] ?? -1; track.shape[t] = sound[4] ?? -1; track.heard += sound[2] ** 2; loud = true;}
+      track.before = track.height[t];
+    }
+    chips.tick(cycles); if (tv.time < began + cycles) tv.time = began + cycles; end = t + 1;
+    if (loud || chips.dmc.left > 0) quiet = 0; else if (++quiet > 6 * nsf.rate && (samples.length || [...tracks.values()].some(t => t.heard))) break; else if (quiet > 40 * nsf.rate) break;
+    // The same memory as before means that everything from here on is known.
+    if (!tv.busy) {
+      let a = 0x811c9dc5, b = 0x1234567; for (const list of words) for (let i = 0; i < list.length; i++) {const x = list[i]; if (x) {a = Math.imul(a ^ x, 0x01000193) + i | 0; b = Math.imul(b + x, 0x5bd1e995) ^ b >>> 13 ^ i;}}
+      const key = (a >>> 0) * 1048576 + (b >>> 12); if (seen.has(key)) {loop = seen.get(key) + 1; end = t + 1; break;} seen.set(key, t);
+    }
+  }
+  m.samples.size = samples.length; return {m, tracks: [...tracks.values()].filter(t => t.heard), samples, end, loop, raw, ran, long: loop === null && end >= most};
+}
+const PULSE_TOP = pulseLevel[15];
+
+// ---- Writing it down ----
+// Where something begins: a sound after silence, a louder one, or a new strike with a new pitch.
+function onsetsOf(t, from, to) {
+  const list = [], unit = FULL / 15; let last = -9, rising = false;
+  for (let i = from; i < to; i++) {
+    const h = t.height[i], b = i > from ? t.height[i - 1] : 0, up = h > b + Math.max(unit * .9, b * .18); let begins = false;
+    if (h) begins = !b ? i - last > 2 || t.hit[i] : up && !rising && i - last > 2 || t.hit[i] && i - last > 1 && (h >= b && t.height[i - 1] < t.height[Math.max(from, last)] * .9 || Math.abs(t.pitch[i] - t.pitch[i - 1]) > 800 && t.noise[i] < 0 && t.noise[i - 1] < 0 && lasts(t, i, to, 3));
+    if (begins) {list.push(i); last = i;} rising = up || rising && h > b;
+  }
+  return list;
+}
+// Whether the pitch of this tick stays, or only belongs to an arpeggio or a slide.
+function lasts(t, i, to, ticks) {for (let k = i + 1; k < i + ticks; k++) if (k < to && t.height[k] && Math.abs(t.pitch[k] - t.pitch[i]) > 300) return false; return true;}
+// The rows: as few as possible, of the lengths that the song uses, so that everything that begins does so at a row.
+function rowsOf(starts, length) {
+  const hard = new Uint8Array(length + 1); for (const s of starts) hard[s] = 1; const list = [...new Set(starts)].sort((a, b) => a - b), gaps = new Map();
+  // Which lengths explain the distances of up to eight beginnings in a row?
+  const cost = new Float64Array(33).fill(3.2); cost[0] = Infinity; const open = new Set(list.map((_, i) => i));
+  for (let round = 0; round < 3; round++) {
+    let best = null;
+    for (let u = 2; u <= 24; u += .25) {
+      let fits = 0, all = 0; for (const i of open) for (let k = 1; k < 5 && i + k < list.length; k++) {const gap = list[i + k] - list[i]; if (gap > 24 * u) break; const n = Math.max(1, Math.round(gap / u)), off = Math.abs(gap - n * u); all++; fits += off <= (u % 1 ? 1 : .01) ? 1 : 0;}
+      if (!all) break; const score = (fits / all - (u % 1 ? .5 : 0)) * u ** .55; if (!best || score > best[0]) best = [score, u, fits / all];
+    }
+    if (!best) break; const [, u, share] = best; if (round && share < .6) break; for (const n of [Math.floor(u), Math.ceil(u)]) cost[n] = Math.min(cost[n], 1 + round * .15);
+    for (const i of [...open]) {const gap = list[i + 1] - list[i]; if (!(gap >= 0)) {open.delete(i); continue;} const n = Math.max(1, Math.round(gap / u)); if (Math.abs(gap - n * u) < 1) open.delete(i);} if (open.size < Math.max(12, list.length * .12)) break;
+  }
+  // best[t * 33 + n]: the cheapest way to t whose last row has n ticks.
+  const best = new Float32Array((length + 1) * 33).fill(Infinity), from = new Uint8Array((length + 1) * 33), low = new Float32Array(length + 1).fill(Infinity), lowAt = new Uint8Array(length + 1); low[0] = 0; let wall = 0;
+  for (let t = 1; t <= length; t++) {
+    for (let n = 1; n <= 32 && t - n >= wall; n++) {
+      const p = t - n; let total = low[p] + 1.5, last = lowAt[p];
+      if (p) for (let k = Math.max(1, n - 1); k <= Math.min(32, n + 1); k++) {const c = best[p * 33 + k] + (k === n ? 0 : .12); if (c < total) {total = c; last = k;}} else total = 0;
+      const at = t * 33 + n; best[at] = total + cost[n]; from[at] = last; if (best[at] < low[t]) {low[t] = best[at]; lowAt[t] = n;}
+    }
+    if (hard[t]) wall = t;
+  }
+  const rows = []; for (let t = length, n = lowAt[length]; t > 0;) {rows.push(t - n); const next = from[t * 33 + n]; t -= n; n = next;} return rows.reverse();
+}
+// The place to go back to, if the song repeats: what is heard at the end was heard before.
+function findLoop(tracks, samples, end, rate) {
+  const names = new Map(), sound = new Int32Array(end), struck = new Map(samples.map(s => [s.tick, s.sample ? s.sample.bits.length : 1]));
+  for (let t = 0; t < end; t++) {const key = tracks.map(x => x.height[t] ? [x.pitch[t], x.duty[t], x.height[t].toFixed(4), x.noise[t]].join() : '').join(';') + (struck.get(t) ?? ''); if (!names.has(key)) names.set(key, names.size); sound[t] = names.get(key);}
+  const window = Math.round(18 * rate), last = end - 1; let best = null;
+  for (let lag = Math.round(3 * rate); lag < end - window; lag++) {
+    let t = last; while (t >= lag && sound[t] === sound[t - lag]) t--; const length = last - t; if (length >= window && length >= Math.min(lag, 60 * rate) * .6) {best = {loop: t + 1 - lag, end: t + 1}; break;}
+  }
+  return best;
+}
+// Programs that do not count everything in step come round a little different every time. Then the closest way round has to do:
+// the pitches of all channels, as semitones, agree for most of the time.
+function nearLoop(tracks, end, rate) {
+  const sound = new Float64Array(end); for (let t = 0; t < end; t++) {let sum = 0; for (const x of tracks) if (x.height[t]) sum = (sum * 31 + Math.round((x.noise[t] < 0 ? x.pitch[t] : x.noise[t] * 64) / 1024) + x.id * 1000 + 1) % 1e9; sound[t] = sum;}
+  const window = Math.min(Math.round(120 * rate), Math.floor(end * .4)), from = end - window, alike = (lag, a, b, by) => {let same = 0, all = 0; for (let t = a; t < b; t += by) {all++; if (sound[t] === sound[t - lag]) same++;} return same / all;}; let best = [0, 0];
+  if (window < 20 * rate) return null;
+  for (let lag = Math.round(8 * rate); lag < from; lag++) {const now = alike(lag, from, end, 7); if (now > best[0] + .015) best = [now, lag];}
+  const [share, lag] = best; if (share < .93) return null;
+  const block = Math.round(rate); let loop = Math.max(from, lag); while (loop - block >= lag && alike(lag, loop - block, loop, 1) > .6) loop -= block;
+  return {loop: loop - lag, end: loop, near: true};
+}
+// The same material in the same words: every event gets a macro that plays what was heard for as long as it was heard.
+const RESTLESS = [1600, 1600, 1600, 2200, 2200, Infinity];                 // how many macros are fine before notes are taken less exactly
+class Shapes {
+  constructor(bank, loose) {Object.assign(this, {bank, loose, next: new Map(), ids: new Map(), made: [], nodes: 1, count: 0});}
+  word([pitch, duty, level, fine, noise, fixed, shape]) {
+    const {loose} = this, by = [1, 40, 104, 260, 520, 1024][loose], tall = [1, 12, 17, 26, 45, 64][loose], key = !level ? 'x' : [Math.round((pitch * 256 + fine) / by), loose > 3 ? duty >> 6 : loose > 1 ? duty >> 4 : duty, Math.round(level / tall), noise, fixed, shape].join(); if (!this.ids.has(key)) this.ids.set(key, this.ids.size); return this.ids.get(key);
+  }
+  // Longest first, so that a shorter note finds the longer one that begins the same.
+  add(steps, name, slow) {
+    const path = [], most = [Infinity, Infinity, Infinity, 32, 16, 8][this.loose]; let node = 0, known = true;
+    for (const s of steps.length > most ? steps.slice(0, most) : steps) {const key = node * 1048576 + this.word(s); let to = this.next.get(key); if (to === undefined) {known = false; to = this.nodes++; this.next.set(key, to);} path.push(node = to);}
+    if (known && this.made[node] !== undefined) return this.made[node];
+    if (this.bank.macros.length > 2800) {const near = path.findLast(n => this.made[n] !== undefined); if (near !== undefined) return this.made[near];}
+    const id = this.bank.add(...looped(steps), name(), slow); for (const n of path) this.made[n] ??= id; this.count++; return id;
+  }
+}
+// Steps and where they loop, if the end goes round and round.
+function looped(steps) {
+  const text = steps.map(s => s.join()), n = text.length; let best = [n, n - 1];
+  for (let p = 1; p <= Math.min(96, n >> 1); p++) {let i = n - 1; while (i >= p && text[i] === text[i - p]) i--; const start = Math.max(0, i + 1 - p); if (n - start >= (p === 1 ? 2 : 2 * p) && start + p < best[0]) best = [start + p, start];}
+  return [steps.slice(0, best[0]), best[1]];
+}
+const wayBack = ({tracks, samples, end, m, long}) => {const tones = tracks.filter(t => t.id !== 4); return tones.length ? findLoop(tones, samples, end, m.rate) ?? (long ? nearLoop(tones, end, m.rate) : null) : null;};
+function convertNSF(nsf, song, options = {}) {
+  const layers = clamp(Math.trunc(options.layers) || 1, 1, 4), notes = new Set(); let most = layers > 1 || options.macros === 'many' ? 1024 : 256;
+  let heard = listen(nsf, song.number, {layered: layers > 1}), back = heard.loop === null ? wayBack(heard) : null;
+  if (!back && heard.long) {heard = listen(nsf, song.number, {layered: layers > 1, minutes: 2 * MAX_NSF_MINUTES}); back = heard.loop === null ? wayBack(heard) : null;}
+  const {m, samples} = heard; let {tracks, end, loop} = heard; const {rate} = m;
+  if (samples.some(s => s.sample)) {const t = new Track(4, 1); t.heard = Infinity; tracks.splice(tracks.filter(x => x.id < 4).length, 0, t); notes.add('DPCM samples became pulses and noise');}
+  if (!tracks.length) throw new Error(heard.raw ? 'This NSF only plays raw samples, which can not be converted.' : 'This song is silent here.');
+  if (heard.raw > 30) notes.add('samples that the program writes by itself were left out');
+  const tones = tracks.filter(t => t.id !== 4), sounds = t => tones.some(x => x.height[t]) || false, lastSample = Math.max(-1, ...samples.map(s => s.tick));
+  if (back) {({loop, end} = back); if (back.near) notes.add('the song comes round a little different every time, so it goes back to the closest place');}
+  // The same memory comes a little after the same sound.
+  if (loop !== null && !back?.near) {const at = new Map(samples.map(s => [s.tick, s.sample ? latin(s.sample.bits) : '-'])); while (loop > 0 && tones.every(t => t.same(loop - 1, end - 1)) && at.get(loop - 1) === at.get(end - 1)) {loop--; end--;}}
+  let lastSound = end - 1; while (lastSound > 0 && !sounds(lastSound)) lastSound--; lastSound = Math.max(lastSound, Math.min(end - 1, lastSample));
+  if (loop !== null && lastSound < loop) loop = null;
+  let first = 0; while (first < end && !sounds(first) && !samples.some(s => s.tick === first)) first++; if (loop !== null) first = Math.min(first, loop);
+  const cut = loop === null && heard.long && lastSound > MAX_NSF_MINUTES * 60 * rate; if (cut) end = Math.round(MAX_NSF_MINUTES * 60 * rate); if (loop === null && !cut) end = Math.min(end, lastSound + 2); if (cut) notes.add('the song does not repeat within ' + MAX_NSF_MINUTES + ' minutes, and ends there');
+  // The loop may begin in the middle of a row. Then it goes round once more until the next one begins.
+  const extra = loop === null ? 0 : Math.min(512, end - loop), stop = end + extra; if (extra) {for (const t of tones) for (let i = 0; i < extra; i++) t.copy(loop + i, end + i); for (const s of samples.filter(s => s.tick >= loop && s.tick < loop + extra)) samples.push({tick: s.tick - loop + end, sample: s.sample});}
+  const begins = new Map(tones.map(t => [t, onsetsOf(t, first, stop)])), struck = samples.filter(s => s.sample && s.tick >= first && s.tick < stop).map(s => s.tick), strong = [...begins.values()].flat().concat(struck).map(t => t - first);
+  let rows = rowsOf(strong, stop - first).map(t => t + first), until = stop;
+  if (loop !== null) {
+    const length = end - loop, busy = new Set(strong.map(t => t + first)); let at = rows.find(r => r >= loop && r < loop + extra && busy.has(r)) ?? rows.find(r => r >= loop) ?? loop; if (at >= loop + extra) at = loop;
+    loop = at; until = at + length; rows = [...new Set([...rows.filter(r => r < until), loop])].sort((a, b) => a - b);
+  }
+  if (rows.length > 65536) tooMuch();
+  // The loudest moment decides what a full macro volume stands for.
+  let peak = 0; for (const t of tones) for (let i = first; i < until; i++) if (t.height[i] > peak) peak = t.height[i]; const full = m.full = Math.max(FULL, peak);
+  if (tracks.length > 16) {const keep = new Set(tracks.toSorted((a, b) => b.heard - a.heard).slice(0, 16)); notes.add('a project has 16 voices, so the ' + (tracks.length - 16) + ' quietest channels were left out'); tracks = tracks.filter(t => keep.has(t));}
+  const isRow = new Uint8Array(until + 1), rowAt = new Int32Array(until + 1).fill(-1); rows.forEach((r, i) => {isRow[r] = 1; rowAt[r] = i;}); const events = [];
+  tracks.forEach((t, v) => {
+    if (t.id === 4) return; const hard = new Set(begins.get(t)); let start = -1, sounding = false; const set = new Set();
+    const close = at => {if (start >= 0) events.push({v, t, start, end: at, note: sounding});};
+    for (let i = first; i < until; i++) {
+      const h = t.height[i], b = i > first ? t.height[i - 1] : 0; let begin = isRow[i] && (hard.has(i) || i === loop && h > 0), note = hard.has(i);
+      if (!begin && h && start < 0 && isRow[i]) begin = note = true;
+      if (!begin && h && b && isRow[i] && start >= 0 && t.noise[i] < 0 && t.noise[i - 1] < 0 && i - start > 1) {
+        // A new pitch without a new strike: not if it was heard a moment ago, as in an arpeggio.
+        const p = t.pitch[i]; if (Math.abs(p - t.pitch[i - 1]) > 800 && ![...set].some(x => Math.abs(x - p) < 400) && (lasts(t, i, until, 3) || i - start > 12)) begin = note = true;
+      }
+      if (!begin && start >= 0 && isRow[i] && i - start >= 224) {let next = i + 1; while (next < until && !isRow[next]) next++; if (next - start > 256) {begin = true; note = false;}}
+      if (begin) {close(i); start = i; sounding = note; set.clear();}
+      else if (start >= 0 && !h && b > FULL * .1 && isRow[i]) {let k = i; while (k < Math.min(until, i + 3) && !t.height[k]) k++; if (k === Math.min(until, i + 3)) {close(i); start = -1; events.push({v, t, start: i, end: i, off: true});}}
+      if (h && t.noise[i] < 0) {if (set.size > 16) set.clear(); if (i - start < 64 || set.size < 8) set.add(t.pitch[i]);}
+    }
+    close(until);
+  });
+  // The volume of a note is how loud it begins, the rest is its macro.
+  for (const e of events) {
+    if (e.off) continue; const {t} = e, n = Math.min(256, e.end - e.start), kind = t.id === 19 ? 'FDS' : KINDS[t.id]; let begin = 0, high = 0, at = -1;
+    for (let i = 0; i < n; i++) {const h = t.height[e.start + i]; if (h && at < 0) at = e.start + i; if (i < 16) begin = Math.max(begin, h); high = Math.max(high, h);}
+    if (!high) {e.off = true; continue;}
+    const need = Math.ceil(high / full * 15 - .02); e.volume = kind === 'TRI' ? 15 : clamp(Math.max(Math.ceil(begin / full * 15 - .02), need), 1, 15);
+    const noisy = t.noise[at] >= 0; let base = noisy ? 48 : Math.round(t.pitch[at] / 1024) * 4; while (base > 255) base -= 48; while (base < 0) base += 48; e.base = base;
+    e.steps = Array.from({length: n}, (_, i) => {
+      const k = e.start + i, level = Math.min(255, even(255 * t.height[k] / full * 15 / e.volume)); if (!level) return [0, 0, 0, 0, null, false]; if (t.noise[k] >= 0 && t.duty[k] === 255) return [0, 255, level, 0, t.noise[k], false];
+      const whole = Math.floor((t.pitch[k] + 128) / 256), fine = t.pitch[k] - whole * 256, offset = whole - base, noise = t.noise[k] >= 0 ? t.noise[k] : null, shape = t.shape[k] >= 0 ? t.shape[k] : undefined;
+      return offset >= -128 && offset <= 127 ? [offset, t.duty[k], level, fine, noise, false, shape] : [clamp(whole, 0, 255), t.duty[k], level, fine, noise, true, shape];
+    }); e.kind = kind;
+  }
+  const order = events.filter(e => !e.off).sort((a, b) => b.steps.length - a.steps.length || a.start - b.start); let bank, shapesMade;
+  for (let loose = 0; loose < 6; loose++) {
+    bank = new Bank(1); bank.add([[0, 0, 0, 0, null, false]], 0, 'Silence'); shapesMade = new Map();
+    for (const e of order) {if (bank.macros.length > RESTLESS[loose]) break; const key = e.kind; if (!shapesMade.has(key)) shapesMade.set(key, new Shapes(bank, loose)); e.macro = shapesMade.get(key).add(e.steps, () => label(VOICE_NAMES[e.t.id].replace(/ \d$/, ''), e.kind, e.steps, Math.max(0, e.steps.length - 2)).slice(0, 74), 1);}
+    if (bank.macros.length <= RESTLESS[loose]) break;
+  }
+  const count = rows.length, cells = Array.from({length: count}, () => tracks.map(() => null)), frames = rows.map((r, i) => (rows[i + 1] ?? until) - r);
+  for (const e of events) cells[rowAt[e.start]][e.v] = e.off ? {base: 0, macro: 0, note: true} : {base: e.base, macro: e.macro, note: e.note, volume: e.volume, struck: false};
+  const sampleVoice = tracks.findIndex(t => t.id === 4);
+  if (sampleVoice >= 0) {
+    const made = new Map(); let playing = false;
+    for (const {tick, sample} of samples) {
+      if (tick < first || tick >= until) continue; let row = rowAt[tick]; if (row < 0) {row = rows.findLastIndex(r => r <= tick);}
+      if (!sample) {if (playing && !cells[row][sampleVoice]) cells[row][sampleVoice] = {base: 0, macro: 0, note: true}; playing = false; continue;}
+      const from = plainStart(sample.bits, sample.first), id = latin(sample.bits) + sample.setting + '/' + from;
+      if (!made.has(id)) {if ((m.budget.samples += Math.min(256, Math.ceil(sample.bits.length * 8 * rate / sampleRate(m, sample.setting)))) > MAX_SAMPLE_TICKS) tooMuch(); const steps = sampleSteps(m, sample, sample.setting, from); made.set(id, {base: Math.min(255, 48 + made.size * 4), macro: bank.add(steps, sample.setting & 128 ? 0 : steps.length - 1, 'Sample ' + (made.size + 1) + ' · sample')});}
+      cells[row][sampleVoice] = {...made.get(id), note: true, volume: 15}; playing = true;
+    }
+  }
+  // Patterns: the length that lets most of them come back.
+  const loopRow = loop === null ? -1 : rowAt[loop], split = length => {const list = []; for (let i = 0; i < count;) {const end = Math.min(count, i + length, loopRow > i ? loopRow : count); list.push([i, end]); i = end;} return list;};
+  const rowText = cells.map((row, i) => frames[i] + ':' + row.map(c => c ? c.base + ',' + c.macro + ',' + c.volume : '').join('|')); let best = null;
+  for (const length of [64, 32, 48, 96, 128, 16, 24, 40, 56, 80, 112, 192, 256]) {const parts = split(length); if (parts.length > 256) continue; const seen = new Set(parts.map(([a, b]) => rowText.slice(a, b).join('/'))), total = [...seen].reduce((n, x) => n + x.split('/').length, 0) + seen.size * 4; if (!best || total < best.total * .97) best = {total, parts};}
+  if (!best) throw new Error('This song is too long for a project.');
+  const patterns = best.parts.map(([a, b], i) => ({name: 'Part ' + (i + 1), rows: cells.slice(a, b), frames: frames.slice(a, b), speeds: frames.slice(a, b).map(n => n + '/150'), extra: false}));
+  // Waves from several pulses, as for modules.
+  const amounts = tracks.map(() => 1), loopPart = loop === null ? null : best.parts.findIndex(([a]) => a === loopRow), widest = new Map(); if (layers > 1) shareVoices(patterns, bank.macros, amounts, layers, 16); const several = amounts.some(n => n > 1);
+  if (several) for (const {rows} of patterns) for (const row of rows) row.forEach((cell, v) => {if (cell?.macro) widest.set(cell.macro, Math.max(widest.get(cell.macro) ?? 1, amounts[v]));});
+  let macros, needed, off, result = patterns;
+  for (let room = most; ; room = Math.floor(room * .75)) {
+    result = structuredClone(patterns); ({macros, needed, off} = share(result, bank.macros, tracks.length, room, 1, id => widest.get(id) ?? 1));
+    // Where 256 macros would be heard, it takes as many as a project can have.
+    if (!several) {if (off < 5 || most > 256) break; most = 1024; room = 1024 / .75 + 1; continue;}
+    macros = spread(result, macros, amounts, loopPart); if (macros.length <= most || room < 32) break;
+  }
+  const voices = amounts.reduce((a, b) => a + b); if (layers > 1) notes.add(voices > tracks.length ? voices - tracks.length + (voices - tracks.length === 1 ? ' extra voice makes' : ' extra voices make') + ' waves richer' : 'no voice was left over to make waves richer');
+  const at = new Map(), songOrder = [], kept = []; result.forEach((p, i) => {const key = JSON.stringify([p.rows, p.frames]); if (!at.has(key)) {at.set(key, kept.length); kept.push(p);} songOrder.push(at.get(key));});
+  return {patterns: kept, songOrder, macros, needed, off, parts: 1, most, names: tracks.flatMap((t, v) => Array.from({length: amounts[v]}, (_, k) => VOICE_NAMES[t.id] + (k ? ' +' + k : ''))), loop: loopPart, count: kept.length, voices, notes: [...notes], ticks: until - first, heard: {tracks, first, full, until, rows, bank: bank.macros.length, events: events.length, state: heard.loop !== null}};
+}
+
 // The project of one song, and what was left out in words.
 export function famiTrackerProject(m, number = 0, options = {}) {
   if (!Number.isInteger(number) || !m?.songs?.[number]) throw new Error('This module has no such song.');
   if (options === null || typeof options !== 'object') throw new Error('Invalid conversion choices.');
-  const song = m.songs[number], {patterns, macros, loop, count, notes, needed, off, parts, most, ...result} = convert(m, song, options);
+  const song = m.songs[number], {patterns, macros, loop, count, notes, needed, off, parts, most, heard, ...result} = (m.nsf ? convertNSF(m.nsf, song, options) : convert(m, song, options));
   if (macros.some(m => m.steps.length > 16384) || macros.reduce((n, m) => n + Math.max(256, m.steps.length), 0) > MAX_RAW_STEPS) tooMuch();
   if (macros.length > most) throw new Error('This song needs ' + needed + ' different macros, and a project holds ' + most + '.');
   if (off > 3) notes.push(needed + ' different sounds share ' + most + ' macros, about ' + Math.round(off) + ' cents off');
   const playing = patterns.slice(0, count), steady = playing.every(p => new Set(p.speeds).size === 1), tempos = new Set(patterns.flatMap(p => p.speeds.map(s => Number(s.split('/')[1]))));
-  const tempo = [...tempos][0], simple = parts === 1 && steady && tempos.size === 1 && m.rate === 60 && tempo >= 32 && tempo <= 255;
+  const tempo = [...tempos][0], simple = !m.nsf && parts === 1 && steady && tempos.size === 1 && m.rate === 60 && tempo >= 32 && tempo <= 255;
   const speeds = playing.map(p => Number(p.speeds[0].split('/')[0])), often = speeds.toSorted((a, b) => speeds.filter(s => s === b).length - speeds.filter(s => s === a).length || speeds.indexOf(a) - speeds.indexOf(b))[0];
-  const groove = simple ? often : Math.max(1, Math.round(result.ticks / playing.reduce((n, p) => n + p.rows.length, 0)));
+  const groove = simple || m.nsf ? often : Math.max(1, Math.round(result.ticks / playing.reduce((n, p) => n + p.rows.length, 0)));
   const fill = (list, value) => [...list, ...Array(Math.max(0, 256 - list.length)).fill(value)];
   const clean = cell => !cell || cell.macro === null && cell.volume === undefined ? null : {base: cell.base, macro: cell.macro, ...(cell.volume === undefined ? {} : {volume: cell.volume})};
-  const title = (m.title || 'FamiTracker song') + (m.songs.length > 1 ? ' · ' + (song.name || 'Song ' + (number + 1)) : '');
+  const title = (m.title || (m.nsf ? 'NES song' : 'FamiTracker song')) + (m.songs.length > 1 ? ' · ' + (song.name || 'Song ' + (number + 1)) : '');
   const project = {
     schema: 1, noiseTop: NOISE_TOP, voiceCount: result.voices, timingHz: m.rate * parts, framesPerRow: groove, groove: [groove], tempo: simple ? tempo : 150, autoMacro: true,
-    name: title.slice(0, 80), ...(m.artist ? {artist: m.artist} : {}), subtitle: ((m.artist ? 'By ' + m.artist + ' · ' : '') + 'from FamiTracker').slice(0, 120),
+    name: title.slice(0, 80), ...(m.artist ? {artist: m.artist} : {}), subtitle: ((m.artist ? 'By ' + m.artist + ' · ' : '') + (m.nsf ? 'from an NSF' : 'from FamiTracker')).slice(0, 120),
     macros: macros.map(({name, steps, loop, slow}) => ({name, loopstart: loop, loopend: steps.length, rate: 1 / slow, releaseMacro: null,
       pitches: fill(steps.map(s => s[0] & 255), 0), relative: fill(steps.map(s => !s[5]), true), duties: fill(steps.map(s => s[1]), 0), volumes: fill(steps.map(s => s[2]), 255),
       ...(steps.some(s => s[4] !== null) ? {noiseFreq: fill(steps.map(s => s[4] === null ? 0 : s[4] + 1), 0)} : {}), ...(steps.some(s => s[3]) ? {fine: fill(steps.map(s => s[3] & 255), 0)} : {}),
       ...(steps.some(s => s[7] || s[8]) ? {phase: fill(steps.map(s => s[7] ?? 0), 0), phaseRelative: fill(steps.map(s => !s[8]), true)} : {})})),
     patterns: patterns.map(p => ({name: p.name, loop: true, loopstart: 0, loopend: p.rows.length, ...(simple || p.frames.every(n => n === groove) ? {} : {frames: p.frames}), rows: p.rows.map(row => row.map(clean))})),
-    mixer: result.names.map(name => ({name})), playMode: 'song', songLoop: loop !== null, songLoopStart: loop ?? 0, songOrder: playing.map((_, i) => i),
+    mixer: result.names.map(name => ({name})), playMode: 'song', songLoop: loop !== null, songLoopStart: loop ?? 0, songOrder: result.songOrder ?? playing.map((_, i) => i),
     ...(simple && speeds.some(s => s !== often) ? {songSlots: speeds.map(s => s === often ? null : {groove: [s]})} : {})
   };
-  return {project, notes};
+  return {project, notes, ...(options.look ? {heard} : {})};
 }
+// An NSF as something that can be asked for a song, like a module.
+export const nsfModule = nsf => ({nsf, title: nsf.title, artist: nsf.artist, rate: nsf.rate, songs: Array.from({length: nsf.songs}, (_, number) => ({number, name: nsf.names[number] ?? ''}))});
 
 // tetris.0cc is called tetris.
-export const fileTitle = name => String(name ?? '').replace(/^.*[\\/]/, '').replace(/(\.(ftm|0cc|dnm|txt))+$/i, '').replaceAll('_', ' ').trim();
+export const fileTitle = name => String(name ?? '').replace(/^.*[\\/]/, '').replace(/(\.(ftm|0cc|dnm|txt|nsfe?))+$/i, '').replaceAll('_', ' ').trim();
 
 // ---- The plugin ----
 // Asked with {api, name, bytes, song, options}: bytes is the file, song the number of the wanted song if it was asked before,
@@ -1485,9 +1990,9 @@ export const fileTitle = name => String(name ?? '').replace(/^.*[\\/]/, '').repl
 export function answer({api, name, bytes, song, options}) {
   try {
     if (api !== API) throw new Error('This tracker and the FamiTracker importer do not know each other yet. Reload the page, or update the older one.');
-    if (!(bytes instanceof ArrayBuffer) && !(bytes instanceof Uint8Array)) throw new Error('This is not a FamiTracker module.');
-    if (bytes.byteLength > MAX_MODULE_BYTES) throw new Error('This FamiTracker module is larger than 16 MiB.');
-    const module = readFamiTracker(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+    if (!(bytes instanceof ArrayBuffer) && !(bytes instanceof Uint8Array)) throw new Error('This is not a FamiTracker module or NSF file.');
+    if (bytes.byteLength > MAX_MODULE_BYTES) throw new Error('This file is larger than 16 MiB.');
+    const file = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), module = isNSF(file) ? nsfModule(readNSF(file)) : readFamiTracker(file);
     module.title ||= fileTitle(name);                                  // many modules have no title of their own
     if (module.songs.length > 1 && song === undefined) return {songs: module.songs.map((s, i) => s.name || 'Song ' + (i + 1))};
     if (!module.songs[song ?? 0]) throw new Error('This module has no such song.');
