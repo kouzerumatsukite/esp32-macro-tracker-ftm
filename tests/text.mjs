@@ -80,4 +80,6 @@ breaks('ROW 00 : A-3 00 F ... :', 'ROW 00 :', /4 channels and not 5/); breaks('P
 breaks('EXPANSION 0', 'EXPANSION 4', /FDS/); breaks('ORDER 00 : 00', 'ORDER 00 :', /4 channels/); breaks('INST2A03 0', 'INST2A03 64', /not between/); breaks('15 8 0', '1 '.repeat(300), /too long/); breaks('SPLIT 32', 'KEYDPCM 9 0 0 0 0 0 0 -1', /no such 2A03 instrument/); breaks('SPLIT 32', 'DPCMDEF 0 2 "x"\nDPCM : 01 02 03', /longer/);
 assert.match(answer({api: API, name: 'x.txt', bytes: bytes(small.slice(0, 14).join('\n'))}).error, /no TRACK/); assert.match(answer({api: API, name: 'notes.txt', bytes: bytes('Milk, eggs, bread')}).error, /not a FamiTracker module/);
 assert.equal(fileTitle('a/My_Song.txt'), 'My Song');
+// The tracker learns from plugin.json what this plugin opens.
+const {extensions, start} = JSON.parse(readFileSync(new URL('../plugin.json', import.meta.url), 'utf8')); assert(extensions.includes('.txt')); for (const line of ['', '0CC-', 'Dn-']) assert(start.includes('# ' + line + 'FamiTracker text export') && isFamiTrackerText(bytes('# ' + line + 'FamiTracker text export 0.5')));
 console.log('text export: ok');

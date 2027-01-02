@@ -10,7 +10,7 @@ The usual conversion gives a small project with one voice per channel. In the tr
 
 ## Text exports
 
-FamiTracker, 0CC and Dn can write a module as text (*File → Export text*), and other programs and people can write such a text too. The importer reads it into the same module as the binary form, so it sounds the same. It is known by its first line, `# FamiTracker text export`, whatever the file is called. A tracker that does not offer `.txt` files yet takes one that was renamed to `.ftm`.
+FamiTracker, 0CC and Dn can write a module as text (*File → Export text*), and other programs and people can write such a text too. The importer reads it into the same module as the binary form, so it sounds the same. It is known by its first line, `# FamiTracker text export`, whatever the file is called.
 
 ## How the tracker finds it
 
@@ -28,7 +28,7 @@ The two are separate programs. The tracker starts `importer.mjs` in a Web Worker
 ## Files
 
 - `importer.mjs` — all of the importer, without dependencies: a Web Worker, and a library for Node
-- `plugin.json` — what the tracker needs to know
+- `plugin.json` — what the tracker needs to know. `extensions` and `start` are the files it opens; the tracker follows them by itself
 - `index.html` — the page for converting without the tracker
 - `examples/` — songs that were made in FamiTracker, as project files. The tracker shows them in Examples while this plugin is there
 - `tools/convert.mjs` — `node tools/convert.mjs MODULE.ftm OUT.esptm [song number] [samples=wave layers=3 steps=fine macros=many]`

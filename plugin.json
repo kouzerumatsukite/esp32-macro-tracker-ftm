@@ -10,6 +10,13 @@
     ".dnm",
     ".txt"
   ],
+  "start": [
+    "FamiTracker Module",
+    "Dn-FamiTracker Module",
+    "# FamiTracker text export",
+    "# 0CC-FamiTracker text export",
+    "# Dn-FamiTracker text export"
+  ],
   "worker": "importer.mjs",
   "license": "GPL-3.0-or-later",
   "source": "https://github.com/kouzerumatsukite/esp32-macro-tracker-ftm",
