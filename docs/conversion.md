@@ -48,7 +48,7 @@ Effects and sequences work on the same period, effects first, and a few results 
 - Noise above 32 kHz is played at 32 kHz and quieter. The short, metallic noise mode is played as ordinary noise, except with rich waves.
 - After a loop, FamiTracker keeps effects from the end of the song (such as Pxx) that the first pass did not have. Here every pass sounds like the first.
 
-`tests/text.mjs` writes modules as text the way Dn-FamiTracker does and compares both forms; with `TEXT=/path/to/modules` it does so with all modules in a folder.
+`tests/text.mjs` writes modules as text the way Dn-FamiTracker does and compares both forms; with `TEXT=/path/to/modules` it does so with all modules in a folder. The [FamiTracker archive](https://github.com/LTVA1/famitracker-archive) was converted as a whole: all of its modules without the FDS open, in the usual way and with all expert choices.
 
 Tests: `tests/driver.mjs` and `tests/chips.mjs` play random songs and compare every tick with what Dn-FamiTracker's own code wrote to the chips, and the FM patches with emu2413. `tests/import.mjs` builds modules byte by byte, converts them and plays the projects in the tracker, and so does `tests/expert.mjs` for the expert conversion.
 

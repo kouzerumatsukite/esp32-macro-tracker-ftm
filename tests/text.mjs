@@ -80,6 +80,9 @@ breaks('ROW 00 : A-3 00 F ... :', 'ROW 00 :', /4 channels and not 5/); breaks('P
 breaks('EXPANSION 0', 'EXPANSION 4', /FDS/); breaks('ORDER 00 : 00', 'ORDER 00 :', /4 channels/); breaks('INST2A03 0', 'INST2A03 64', /not between/); breaks('15 8 0', '1 '.repeat(300), /too long/); breaks('SPLIT 32', 'KEYDPCM 9 0 0 0 0 0 0 -1', /no such 2A03 instrument/); breaks('SPLIT 32', 'DPCMDEF 0 2 "x"\nDPCM : 01 02 03', /longer/);
 assert.match(answer({api: API, name: 'x.txt', bytes: bytes(small.slice(0, 14).join('\n'))}).error, /no TRACK/); assert.match(answer({api: API, name: 'notes.txt', bytes: bytes('Milk, eggs, bread')}).error, /not a FamiTracker module/);
 assert.equal(fileTitle('a/My_Song.txt'), 'My Song');
+// Found in a real song: an N163 instrument with one wave whose sequence asks for a second one. And an effect of another chip, which FamiTracker keeps.
+const wave = ['# FamiTracker text export 0.5', 'EXPANSION 16', 'N163CHANNELS 1', 'MACRON163 4 0 -1 -1 0 : 0 1 2', 'INSTN163 0 -1 -1 -1 -1 0 16 0 1 "Bell"', 'N163WAVE 0 0 : 0 3 7 11 15 11 7 3 0 9 2 14 1 15 4 8', 'TRACK 4 6 150 ""', 'COLUMNS : 1 1 1 1 1 1', 'ORDER 00 : 00 00 00 00 00 00', 'PATTERN 00', 'ROW 00 : ... .. . J00 : ... .. . ... : ... .. . ... : ... .. . ... : ... .. . ... : C-4 00 F ...'].join('\n');
+for (const layers of ['1', '2', '4']) assert.ok(famiTrackerProject(readFamiTracker(bytes(wave)), 0, {layers}).project.voiceCount >= 1);
 // The tracker learns from plugin.json what this plugin opens.
 const {extensions, start} = JSON.parse(readFileSync(new URL('../plugin.json', import.meta.url), 'utf8')); assert(extensions.includes('.txt')); for (const line of ['', '0CC-', 'Dn-']) assert(start.includes('# ' + line + 'FamiTracker text export') && isFamiTrackerText(bytes('# ' + line + 'FamiTracker text export 0.5')));
 console.log('text export: ok');
